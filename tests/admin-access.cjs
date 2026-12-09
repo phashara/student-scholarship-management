@@ -6,11 +6,11 @@ const { stripTypeScriptTypes } = require('node:module');
 
 const {requireCurrentAdmin,createRoleService} = require('../functions/lib/roleClaims.js');
 const {authFixture} = require('./support/roleHarness.cjs');
-function setup(accountPatch = {}) {
+function setup(accountPatch = {}, roleStore) {
   const fixture = authFixture();
   Object.assign(fixture.users.get('actor'), accountPatch);
   let accesses = 0;
-  const db = { collection: name => ({
+  const db = roleStore?.db ?? { collection: name => ({
     doc: () => ({ get: async () => { accesses++; return { get: field => field === 'complete' }; } }),
     limit: () => ({ get: async () => { accesses++; return { empty: true }; } }),
     add: async () => {},
@@ -23,7 +23,7 @@ function setup(accountPatch = {}) {
     onCall: (options, run) => ({ options, run }), onDocumentWritten: () => ({}),
     validateApplication: () => {}, console,
   });
-  return { api, accesses: () => accesses };
+  return { api, accesses: () => accesses, ...fixture };
 }
 const adminAuth = { uid: 'actor', token: { admin: true, email_verified: true, email:'operator@nu.ac.th', auth_time:1700000000 } };
 
@@ -63,3 +63,19 @@ for (const name of ['deleteApplication','clearApplications','updateApplication',
     });
   }
 }
+
+test('legacy callable preserves response keys, defaults to grant, and revokes without clobbering other roles',async()=>{
+  const {memoryStore}=require('./support/roleHarness.cjs');
+  const x=setup({},memoryStore());x.users.get('target').customClaims={donation_admin:true};
+  const grant=await x.api.setAdminClaim.run({auth:adminAuth,data:{email:'target@nu.ac.th',operationId:'33333333-3333-4333-8333-333333333333'}});
+  assert.equal(grant.admin,true);assert.equal(grant.email,'target@nu.ac.th');assert.equal(grant.state,'complete');
+  assert.deepEqual(x.users.get('target').customClaims,{admin:true,donation_admin:true});
+  const revoke=await x.api.setAdminClaim.run({auth:adminAuth,data:{email:'target@nu.ac.th',admin:false,operationId:'44444444-4444-4444-8444-444444444444'}});
+  assert.equal(revoke.admin,false);assert.deepEqual(x.users.get('target').customClaims,{donation_admin:true});
+  assert.equal(x.events.filter(e=>e[0]==='revoke').length,1);
+});
+test('generic callable merges a limited role while retaining existing super-admin claims',async()=>{
+  const {memoryStore}=require('./support/roleHarness.cjs');const x=setup({},memoryStore());
+  const result=await x.api.setRoleClaims.run({auth:adminAuth,data:{email:'target@nu.ac.th',changes:{scholarship_admin:true},operationId:'55555555-5555-4555-8555-555555555555'}});
+  assert.equal(result.state,'complete');assert.deepEqual(x.users.get('target').customClaims,{admin:true,tenant:'faculty',scholarship_admin:true});
+});

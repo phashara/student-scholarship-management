@@ -107,3 +107,16 @@ test('revocation timestamps compare seconds and milliseconds consistently',async
   const authTime=Date.parse('2026-12-09T00:00:00Z')/1000;
   assert.deepEqual(await requireCurrentAdmin(x.auth,{auth:{...adminRequest.auth,token:{...adminRequest.auth.token,auth_time:authTime}}}),actor);
 });
+
+test('bootstrap same-owner pending replay cannot acquire another Auth writer',async()=>{
+  const x=setup(),entered=deferred(),finish=deferred();x.users.get('actor').customClaims={donation_admin:true};
+  x.onSet(async()=>{entered.resolve();await finish.promise});const first=x.service.bootstrap(actor);await entered.promise;
+  await assert.rejects(x.service.bootstrap(actor),e=>e.code==='aborted'&&e.details.operationId===id);
+  finish.resolve();const result=await first;
+  assert.deepEqual(await x.service.bootstrap(actor),result);assert.equal(x.events.length,1);
+});
+test('external claim divergence fails closed while keeping its reservation auditable',async()=>{
+  const x=setup();const original=x.auth.getUser;x.auth.getUser=async uid=>({...await original(uid),customClaims:{unexpected:true}});
+  await assert.rejects(x.service.setRoles(actor,input()),{code:'unavailable'});assert.equal(x.events.length,0);
+  assert.equal(x.records.get(`role_claim_operations/${id}`).state,'pending');
+});
