@@ -1,0 +1,289 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const { stripTypeScriptTypes } = require('node:module');
+
+function loadTs(path, names) {
+  const source = stripTypeScriptTypes(fs.readFileSync(path, 'utf8'))
+    .replace(/import[\s\S]*?from ['"][^'"]+['"];?/g, '')
+    .replace(/export /g, '');
+  return vm.runInNewContext(`${source}\n({${names.join(',')}})`, {
+    console, setTimeout, clearTimeout, Promise, Error,
+  });
+}
+
+const loaded = loadTs('src/donation/formErrors.ts', ['donationFormErrors', 'isValidThaiTaxId']);
+
+// Objects built inside the node:vm realm carry that realm's Object.prototype,
+// so deepStrictEqual rejects them against a plain object built here even when
+// the contents match. Re-homing the result keeps the assertions readable.
+const c = {
+  isValidThaiTaxId: loaded.isValidThaiTaxId,
+  donationFormErrors: (input) => ({ ...loaded.donationFormErrors(input) }),
+};
+
+const base = () => ({
+  fundId: 'f1',
+  academicYear: '2569',
+  taxTrack: 'no_tax_deduction',
+  donorDisplayName: 'ผู้บริจาคทดสอบ',
+  isAnonymousPublic: false,
+  amount: '1500.50',
+  transferDate: '2026-12-09',
+  transferTime: '13:45',
+  pdpaConsent: true,
+});
+
+const track1 = () => ({
+  ...base(),
+  taxTrack: 'tax_deduction',
+  donorPhone: '0812345678',
+  entityType: 'individual',
+  taxReceiptName: 'นายทดสอบ ใจดี',
+  taxId: '1234567890121',
+  receiptDeliveryAddress: '99 ถนนทดสอบ พิษณุโลก 65000',
+  phone: '0812345678',
+  deliveryPreference: 'postal',
+});
+
+test('a valid form of each track reports no errors', () => {
+  assert.deepEqual(c.donationFormErrors(base()), {});
+  assert.deepEqual(c.donationFormErrors(track1()), {});
+});
+
+test('track 2 with tax fields filled reports an error before submitting', () => {
+  const e = c.donationFormErrors({ ...base(), taxTrack: 'no_tax_deduction', taxId: '1234567890121' });
+  assert.ok(e.taxId);
+});
+
+test('track 1 requires taxId, address and phone', () => {
+  const e = c.donationFormErrors({
+    ...track1(), taxId: '', receiptDeliveryAddress: '', donorPhone: '', phone: '',
+  });
+  assert.ok(e.taxId);
+  assert.ok(e.receiptDeliveryAddress);
+  assert.ok(e.donorPhone);
+});
+
+test('a comma-formatted amount is accepted and zero is not', () => {
+  assert.equal(c.donationFormErrors({ ...base(), amount: '1,000' }).amount, undefined);
+  assert.ok(c.donationFormErrors({ ...base(), amount: '0' }).amount);
+  assert.ok(c.donationFormErrors({ ...base(), amount: '-5' }).amount);
+  assert.ok(c.donationFormErrors({ ...base(), amount: 'หนึ่งพัน' }).amount);
+  assert.ok(c.donationFormErrors({ ...base(), amount: '' }).amount);
+});
+
+test('an amount with more than two decimals is rejected rather than silently rounded', () => {
+  assert.ok(c.donationFormErrors({ ...base(), amount: '100.555' }).amount);
+  assert.equal(c.donationFormErrors({ ...base(), amount: '100.5' }).amount, undefined);
+});
+
+test('pdpa consent is required', () => {
+  assert.ok(c.donationFormErrors({ ...base(), pdpaConsent: false }).pdpaConsent);
+});
+
+test('a taxId that fails the checksum is caught before submitting', () => {
+  assert.equal(c.isValidThaiTaxId('1234567890121'), true);
+  assert.equal(c.isValidThaiTaxId('1234567890122'), false);
+  assert.equal(c.isValidThaiTaxId('123456789012'), false);
+  assert.equal(c.isValidThaiTaxId('12345678901a1'), false);
+  assert.ok(c.donationFormErrors({ ...track1(), taxId: '1234567890122' }).taxId);
+});
+
+test('a transfer date or time in the wrong shape is caught', () => {
+  assert.ok(c.donationFormErrors({ ...base(), transferDate: '09/12/2026' }).transferDate);
+  assert.ok(c.donationFormErrors({ ...base(), transferTime: '25:00' }).transferTime);
+  assert.ok(c.donationFormErrors({ ...base(), transferTime: '1:45' }).transferTime);
+});
+
+test('a transfer date in the future is refused', () => {
+  const tomorrow = new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  assert.ok(c.donationFormErrors({ ...base(), transferDate: tomorrow }).transferDate);
+});
+
+test('an over-long free-text field is caught at the same limits as the server', () => {
+  assert.ok(c.donationFormErrors({ ...base(), wishMessage: 'ก'.repeat(1001) }).wishMessage);
+  assert.equal(c.donationFormErrors({ ...base(), wishMessage: 'ก'.repeat(1000) }).wishMessage, undefined);
+  assert.ok(c.donationFormErrors({ ...base(), donorDisplayName: 'ก'.repeat(201) }).donorDisplayName);
+  assert.ok(c.donationFormErrors({ ...track1(), receiptDeliveryAddress: 'ก'.repeat(1001) }).receiptDeliveryAddress);
+});
+
+test('a malformed email is caught but an empty one is fine', () => {
+  assert.ok(c.donationFormErrors({ ...base(), donorEmail: 'not-an-email' }).donorEmail);
+  assert.equal(c.donationFormErrors({ ...base(), donorEmail: '' }).donorEmail, undefined);
+  assert.equal(c.donationFormErrors({ ...base(), donorEmail: 'a@b.ac.th' }).donorEmail, undefined);
+});
+
+test('a fund must be chosen', () => {
+  assert.ok(c.donationFormErrors({ ...base(), fundId: '' }).fundId);
+});
+
+test('track 1 needs an entity type and a delivery preference from the known sets', () => {
+  assert.ok(c.donationFormErrors({ ...track1(), entityType: 'alien' }).entityType);
+  assert.ok(c.donationFormErrors({ ...track1(), deliveryPreference: 'carrier-pigeon' }).deliveryPreference);
+});
+
+// spec 7.9: the donation entry must not read the student applicant list. A
+// permanent test rather than a one-off grep, because the thing that would
+// reintroduce it is someone copying a listener out of the main app later.
+/** Every .ts/.tsx/.html file under the given roots, recursively. */
+function sourceFiles(roots) {
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (/\.(ts|tsx|html)$/.test(entry.name)) found.push(full);
+    }
+  };
+  for (const root of roots) if (fs.existsSync(root)) walk(root);
+  return found;
+}
+
+/** Block, line and HTML comments removed, so a collection named only in a
+ * comment explaining why it must not be read does not fail these checks. */
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+}
+
+test('no donation source reads public_applications outside comments', () => {
+  const offenders = sourceFiles(['src/donation', 'donate'])
+    .filter((file) => stripComments(fs.readFileSync(file, 'utf8')).includes('public_applications'));
+  assert.deepEqual([...offenders], []);
+});
+
+// Task 16 step 2, as a standing test rather than a one-off grep: the taxpayer
+// id and the receipt address live in a collection every client is denied, and
+// the only way to them is the audited callable. A direct query would be the
+// unaudited back door the whole design exists to prevent (spec 6.4).
+test('no client code names the tax collection outside comments', () => {
+  const offenders = [];
+  for (const file of sourceFiles(['src', 'donate'])) {
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    if (code.includes('donation_tax_details')) offenders.push(file);
+  }
+  assert.deepEqual([...offenders], []);
+});
+
+test('the admin client reaches tax details and the amendment trail only by callable', () => {
+  const admin = fs.readFileSync('src/donation/adminService.ts', 'utf8');
+  for (const name of ['getDonationTaxDetails', 'getDonationAmendments']) {
+    assert.ok(admin.includes(`httpsCallable`), 'callables are used');
+    assert.ok(admin.includes(name), `${name} is wired`);
+  }
+  // donation_amendments is read:if false, so a collection() on it would fail
+  // at runtime for every staff member -- catch it here instead.
+  assert.equal(stripComments(admin).includes("'donation_amendments'"), false);
+});
+
+test('the client validation limits match the server validator field for field', () => {
+  const server = fs.readFileSync('functions/src/donations/validation.ts', 'utf8');
+  const client = fs.readFileSync('src/donation/formErrors.ts', 'utf8');
+  // Each pair is (field, limit) the two files must agree on. A limit that
+  // drifts lets the form accept something the callable then refuses, with
+  // nothing on screen to explain it.
+  for (const [field, limit] of [['donorDisplayName', 200], ['wishMessage', 1000],
+    ['alumniNote', 500], ['taxReceiptName', 300], ['receiptDeliveryAddress', 1000]]) {
+    assert.ok(new RegExp(`${field}'?,?\\s*:?\\s*${limit}`).test(server), `server ${field}`);
+    assert.ok(new RegExp(`'${field}',\\s*${limit}`).test(client), `client ${field}`);
+  }
+});
+
+// Found by loading the donor page and watching it: the Firestore client
+// retries forever, so without this cap the donor sees the loading line and
+// never learns the connection failed.
+const timeoutMod = loadTs('src/donation/utils/withTimeout.ts', ['withTimeout']);
+
+test('a slow load is turned into an error the donor can act on', async () => {
+  const never = new Promise(() => {});
+  await assert.rejects(
+    () => timeoutMod.withTimeout(never, 20, 'fund-load-timeout'),
+    (e) => e.message === 'fund-load-timeout');
+});
+
+test('a result that arrives in time passes straight through', async () => {
+  assert.equal(await timeoutMod.withTimeout(Promise.resolve('ok'), 1000, 'x'), 'ok');
+});
+
+test('the original failure is reported, not the timeout', async () => {
+  await assert.rejects(
+    () => timeoutMod.withTimeout(Promise.reject(new Error('permission-denied')), 1000, 'x'),
+    (e) => e.message === 'permission-denied');
+});
+
+test('the donor page caps the wait rather than spinning forever', () => {
+  const source = fs.readFileSync('src/donation/donationService.ts', 'utf8');
+  assert.ok(source.includes('withTimeout('), 'fetchPublicFunds is wrapped');
+  assert.ok(/FUND_LOAD_TIMEOUT_MS = \d/.test(source), 'the cap is a named constant');
+});
+
+// C1 from the final review: both client services built their own Firestore
+// handle from VITE_FIREBASE_DATABASE_ID, a variable defined in no .env, no
+// workflow and no example file. getFirestore(app) with one argument is the
+// (default) database, which this project does not use -- the donor page and
+// the staff dashboard both queried an empty database in production while every
+// test passed, because the emulator tests construct their own handle.
+test('no donation client module builds its own Firestore handle', () => {
+  const offenders = [];
+  for (const file of sourceFiles(['src/donation'])) {
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    if (/getFirestore\s*\(/.test(code)) offenders.push(file);
+    if (/VITE_FIREBASE_DATABASE_ID/.test(code)) offenders.push(`${file} (undefined env var)`);
+  }
+  assert.deepEqual([...offenders], []);
+});
+
+test('the donation services use the shared db, which carries the named database', () => {
+  for (const file of ['src/donation/donationService.ts', 'src/donation/adminService.ts']) {
+    const code = fs.readFileSync(file, 'utf8');
+    assert.ok(/import\s*\{[^}]*\bdb\b[^}]*\}\s*from\s*['"]\.\.\/firebase['"]/.test(code),
+      `${file} must take db from src/firebase.ts`);
+  }
+  const shared = fs.readFileSync('src/firebase.ts', 'utf8');
+  assert.ok(shared.includes('firestoreDatabaseId'), 'the shared module reads the named database id');
+});
+
+// C2 from the final review: the slip modal lived inside DonationForm while
+// DonateApp swapped the form out for a "done" panel in the same commit, so
+// React unmounted the form and the modal with it -- the donor never saw the
+// printable slip at all. With no email and no lookup page, that slip is the
+// only thing they take away, so it must be rendered by whatever survives the
+// submit, not by the component being replaced.
+test('the thank-you slip is rendered by the component that survives submitting', () => {
+  const form = stripComments(fs.readFileSync('src/donation/form/DonationForm.tsx', 'utf8'));
+  assert.equal(form.includes('ThankYouSlipModal'), false,
+    'the form is unmounted on success and cannot host the slip');
+
+  const app = stripComments(fs.readFileSync('src/donation/DonateApp.tsx', 'utf8'));
+  assert.ok(app.includes('ThankYouSlipModal'), 'DonateApp hosts the slip');
+  // It must hang off the same state that marks the submit complete, or it can
+  // be swapped away by the very render that sets that state.
+  assert.ok(/done\s*&&[\s\S]{0,400}ThankYouSlipModal|done\s*\?[\s\S]{0,600}ThankYouSlipModal/.test(app),
+    'the slip is tied to the done state');
+});
+
+// I2 from the final review: the dashboard's status and fund filters each pair
+// a where() with an orderBy(), which Firestore serves only from a composite
+// index. None was declared, so every filtered view failed with
+// FAILED_PRECONDITION and the raw message landed next to the "this account may
+// lack permission" copy -- staff would read it as a permissions problem.
+test('every filtered donation query has a composite index declared', () => {
+  const declared = JSON.parse(fs.readFileSync('firestore.indexes.json', 'utf8')).indexes
+    .map((index) => `${index.collectionGroup}:${index.fields.map((f) => f.fieldPath).join(',')}`);
+
+  for (const needed of [
+    'donations:workflowStatus,createdAt',
+    'donations:fundId,createdAt',
+    'donation_amendments:donationId,amendedAt',
+  ]) {
+    assert.ok(declared.includes(needed), `missing index ${needed}`);
+  }
+
+  const config = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+  assert.equal(config.firestore.indexes, 'firestore.indexes.json',
+    'declared indexes that firebase.json does not deploy are no indexes at all');
+});

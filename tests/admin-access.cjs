@@ -16,6 +16,12 @@ function setup(accountPatch = {}, roleStore) {
     add: async () => {},
   }) };
   const source = stripTypeScriptTypes(fs.readFileSync('functions/src/index.ts', 'utf8'))
+    // Drop cross-module re-exports (`export * from './donations/index.js'`)
+    // before the blanket `export ` strip below, which would otherwise leave a
+    // bare `* from '...'` and fail to parse. These tests exercise the
+    // application callables; the donation callable is covered by the emulator
+    // suite in tests/rules/donation-submit.cjs.
+    .replace(/export\s+(?:\*|\{[^}]*\})\s+from\s+['"][^'"]+['"];?/g, '')
     .replace(/import[\s\S]*?from ['"][^'"]+['"];?/g, '').replace(/export /g, '');
   class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
   const api = vm.runInNewContext(source + '\n({deleteApplication,clearApplications,updateApplication,backfillPublicApplications,bootstrapFirstAdmin,setAdminClaim,setRoleClaims})', {
