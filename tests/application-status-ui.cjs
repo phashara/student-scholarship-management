@@ -12,3 +12,7 @@ test('status UI never prints a returned private document ID and preserves a reco
  const{Status}=components();let tree;await act(async()=>{tree=Renderer.create(React.createElement(Status,{onLookup:async()=>status({id:'PRIVATE-TOKEN-MUST-NOT-APPEAR',status:'awarded',awardedAmount:0})}))});
  try{await act(async()=>tree.root.findByType('input').props.onChange({target:{value:'12345678'}}));await act(async()=>tree.root.findByType('form').props.onSubmit({preventDefault(){}}));assert.equal(text(tree.toJSON()).includes('PRIVATE-TOKEN-MUST-NOT-APPEAR'),false);assert.equal(text(tree.toJSON()).includes('0 บาท'),true)}finally{await act(async()=>tree.unmount())}
 });
+test('privacy notice describes collected health data and the approved staged public-name disclosure',async()=>{
+ const{Privacy}=components();let tree;await act(async()=>{tree=Renderer.create(React.createElement(Privacy,{isOpen:true,onClose(){}}))});
+ try{const copy=text(tree.toJSON());assert.match(copy,/สุขภาพ/);assert.match(copy,/หลังประกาศรายชื่อผู้มีสิทธิ์สัมภาษณ์/);assert.match(copy,/หลังประกาศผลการจัดสรรทุน/);assert.equal(copy.includes('ข้อมูลส่วนบุคคลจะถูกเปิดเผยเฉพาะคณะกรรมการพิจารณาทุนการศึกษาเท่านั้น'),false)}finally{await act(async()=>tree.unmount())}
+});

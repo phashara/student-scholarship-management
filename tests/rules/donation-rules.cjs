@@ -33,7 +33,7 @@ async function denied(work, label) {
 // the wrapper under test here, not a rule.
 test('denied() names what was expected to be refused', async () => {
   await assert.rejects(
-    denied(getDoc(doc(anon.firestore(), 'public_applications/app1')), 'a readable path'),
+    denied(getDoc(doc(anon.firestore(), 'timeline_configs/public-readable')), 'a readable path'),
     (error) => error.message.startsWith('a readable path:'),
   );
 });
@@ -238,9 +238,12 @@ test('an unverified admin claim does not open the applications', async () => {
   await assertFails(getDoc(doc(unverified.firestore(), 'scholarship_applications/app1')));
 });
 
-test('the public projection is readable by anyone and writable by no donor', async () => {
+test('legacy scholarship projections are admin-readable and client-write denied after C3 migration', async () => {
   const path = 'public_applications/app1';
-  await assertSucceeds(getDoc(doc(anon.firestore(), path)));
+  await assertFails(getDoc(doc(anon.firestore(), path)));
+  await assertFails(getDoc(doc(donationAdmin.firestore(), path)));
+  await assertSucceeds(getDoc(doc(admin.firestore(), path)));
+  await assertFails(setDoc(doc(admin.firestore(), path), { x: 1 }));
   await assertFails(setDoc(doc(anon.firestore(), path), { x: 1 }));
   await assertFails(setDoc(doc(donationAdmin.firestore(), path), { x: 1 }));
 });

@@ -30,11 +30,12 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import { publicStageRows } from '../utils/publicationView';
 import { OFFICIAL_DEPARTMENTS_2569, calculateScholarshipScore } from '../data/scholarshipData';
-import { ScholarshipApplication, TimelineConfig } from '../types';
+import { ScholarshipApplication, TimelineConfig, ApplicationListRecord } from '../types';
 
 interface AnnouncementsSectionProps {
-  applications: ScholarshipApplication[];
+  applications: ApplicationListRecord[];
   timelineConfig: TimelineConfig;
   onViewApplication?: (app: ScholarshipApplication) => void;
   isAdminLoggedIn?: boolean;
@@ -68,8 +69,9 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
   }, [applications, timelineConfig?.academicYear]);
 
   // Interview candidates list: status in ['eligible_for_interview', 'interviewed', 'awarded']
-  // Deduplicated by student ID/name and sorted by evaluation score (คะแนนความจำเป็น) descending
+  // Staff may rank private records by score; public rows use published ranks/names only.
   const interviewCandidates = useMemo(() => {
+    if (!isAdminLoggedIn) return publicStageRows(applications, timelineConfig, 'interview').filter(row => selectedAcademicYear === 'all' || row.academicYear === selectedAcademicYear);
     if (!Array.isArray(applications)) return [];
 
     const rawList = applications.filter((app) => {
@@ -82,7 +84,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
     });
 
     // Deduplicate duplicate applications (e.g. repeated student submissions)
-    const seen = new Map<string, { app: ScholarshipApplication; score: number }>();
+    const seen = new Map<string, { app: ApplicationListRecord; score: number }>();
     for (const app of rawList) {
       if (!app) continue;
       const sid = app.studentId != null ? String(app.studentId).trim() : '';
@@ -90,7 +92,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
       const key = sid || fname || String(app.id || Math.random());
       let score = 0;
       try {
-        const breakdown = calculateScholarshipScore(app);
+        const breakdown = calculateScholarshipScore(app as ScholarshipApplication);
         score = typeof breakdown?.totalScore === 'number' ? breakdown.totalScore : 0;
       } catch {
         score = 0;
@@ -134,10 +136,11 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
         return sidA.localeCompare(sidB);
       })
       .map((item) => item.app);
-  }, [applications, selectedAcademicYear]);
+  }, [applications, selectedAcademicYear, isAdminLoggedIn, timelineConfig?.academicYear, timelineConfig?.systemPhase]);
 
   // Awarded recipients list: status === 'awarded'
   const awardedRecipients = useMemo(() => {
+    if (!isAdminLoggedIn) return publicStageRows(applications, timelineConfig, 'awards').filter(row => selectedAcademicYear === 'all' || row.academicYear === selectedAcademicYear);
     if (!Array.isArray(applications)) return [];
 
     const rawList = applications.filter((app) => {
@@ -147,7 +150,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
       return app.status === 'awarded';
     });
 
-    const seen = new Map<string, { app: ScholarshipApplication; score: number }>();
+    const seen = new Map<string, { app: ApplicationListRecord; score: number }>();
     for (const app of rawList) {
       if (!app) continue;
       const sid = app.studentId != null ? String(app.studentId).trim() : '';
@@ -155,7 +158,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
       const key = sid || fname || String(app.id || Math.random());
       let score = 0;
       try {
-        const breakdown = calculateScholarshipScore(app);
+        const breakdown = calculateScholarshipScore(app as ScholarshipApplication);
         score = typeof breakdown?.totalScore === 'number' ? breakdown.totalScore : 0;
       } catch {
         score = 0;
@@ -194,7 +197,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
         return sidA.localeCompare(sidB);
       })
       .map((item) => item.app);
-  }, [applications, selectedAcademicYear]);
+  }, [applications, selectedAcademicYear, isAdminLoggedIn, timelineConfig?.academicYear, timelineConfig?.systemPhase]);
 
   // Filtered by department and search query
   const currentList = activeSubTab === 'interview' ? interviewCandidates : awardedRecipients;

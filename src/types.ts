@@ -197,3 +197,17 @@ export interface ApplicationStatusResult {
   status: ScholarshipApplication['status'] | 'pending_announcement';
   awardedAmount?: number;
 }
+
+export interface PublishedApplication {
+  id: string;
+  fullName: string;
+  department: string;
+  studyYear: string;
+  academicYear: string;
+  status: 'eligible_for_interview' | 'awarded';
+  awardedAmount?: number;
+  finalRank?: number;
+  studentId?: never;
+  createdAt?: never;
+}
+export type ApplicationListRecord = ScholarshipApplication | PublishedApplication;

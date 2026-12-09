@@ -37,15 +37,15 @@ import {
   deleteApplicationOnline,
   saveTimelineConfigOnline,
   subscribeApplications,
+  subscribePublicApplications,
   subscribeTimelineConfig,
   firestoreReadErrorStatus,
   ApplicationReadStatus,
   ReadFailureStatus,
-  backfillPublicApplicationsOnce,
   lookupApplicationStatus,
 } from './services/firebaseService';
 import { clearAppsIndexedDB, safeSetApplicationsLocalStorage } from './utils/offlineStorage';
-import { ScholarshipApplication, TimelineConfig } from './types';
+import { ScholarshipApplication, TimelineConfig, PublishedApplication } from './types';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'form' | 'timeline' | 'announcements' | 'status' | 'applicants' | 'admin'>(() => {
@@ -53,6 +53,8 @@ export default function App() {
     return initialConfig.systemPhase === 'open' ? 'form' : 'announcements';
   });
   const [applications, setApplications] = useState<ScholarshipApplication[]>([]);
+  const [publishedApplications, setPublishedApplications] = useState<PublishedApplication[]>([]);
+  const [timelineIsCurrent, setTimelineIsCurrent] = useState(false);
   const [timelineConfig, setTimelineConfig] = useState<TimelineConfig>(loadTimelineConfig);
   const [selectedApplication, setSelectedApplication] = useState<ScholarshipApplication | null>(null);
   const [trackingInitialQuery, setTrackingInitialQuery] = useState<string>('');
@@ -63,7 +65,8 @@ export default function App() {
   const lastRefresh = useRef(0);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [isAdminLoginModalOpen, setIsAdminLoginModalOpen] = useState<boolean>(false);
-  const needsApplications = ['announcements', 'status', 'applicants', 'admin'].includes(activeTab);
+  const needsApplications = ['announcements', 'applicants'].includes(activeTab) || (activeTab === 'admin' && isAdminLoggedIn);
+  const visibleApplications = isAdminLoggedIn ? applications : publishedApplications;
   const hasReadError = ['quota-exceeded', 'permission-denied', 'unavailable', 'error'].includes(applicationReadStatus);
   const quotaExceeded = applicationReadStatus === 'quota-exceeded';
   const applicationsAreCurrent = applicationReadStatus === 'server';
@@ -89,7 +92,6 @@ export default function App() {
         setIsAdminLoggedIn(isAuthorized);
         if (isAuthorized) {
           setApplications(loadApplications());
-          backfillPublicApplicationsOnce().catch((error) => console.warn('Public roster setup deferred:', error));
         } else {
           safeSetApplicationsLocalStorage([]);
           clearAppsIndexedDB().catch(() => {});
@@ -109,20 +111,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!needsApplications) { setPublishedApplications([]); setApplicationReadStatus('idle'); return; }
     setApplicationReadStatus('loading');
-    const unsubscribeApps = subscribeApplications(
-      setApplications,
-      undefined,
-      setApplicationReadStatus,
-      isAdminLoggedIn,
-    );
-    return unsubscribeApps;
-  }, [refreshVersion, isAdminLoggedIn]);
+    if (isAdminLoggedIn) {
+      const unsubscribeApps = subscribeApplications(setApplications, undefined, setApplicationReadStatus, true);
+      return unsubscribeApps;
+    }
+    setApplications([]);
+    if (!timelineIsCurrent) { setPublishedApplications([]); return; }
+    return subscribePublicApplications(timelineConfig, setPublishedApplications, undefined, setApplicationReadStatus);
+  }, [refreshVersion, isAdminLoggedIn, needsApplications, timelineIsCurrent, timelineConfig.academicYear, timelineConfig.systemPhase]);
 
   useEffect(() => {
     const unsubscribeTimeline = subscribeTimelineConfig((remoteConfig) => {
       setTimelineConfig(remoteConfig);
-    }, (error) => setTimelineError(firestoreReadErrorStatus(error)), (status) => {
+    }, (error) => { setTimelineIsCurrent(false); setTimelineError(firestoreReadErrorStatus(error)); }, (status) => {
+      setTimelineIsCurrent(status === 'server');
       if (status === 'server') setTimelineError(null);
     });
     return unsubscribeTimeline;
@@ -255,7 +259,7 @@ export default function App() {
 
         {activeTab === 'announcements' && (
           <AnnouncementsSection
-            applications={applications}
+            applications={visibleApplications}
             timelineConfig={timelineConfig}
             onViewApplication={(app) => setSelectedApplication(app)}
             isAdminLoggedIn={isAdminLoggedIn}
@@ -274,7 +278,7 @@ export default function App() {
 
         {activeTab === 'applicants' && (
           <ApplicantListSection
-            applications={applications}
+            applications={visibleApplications}
             onRefresh={refreshApplications}
             timelineConfig={timelineConfig}
             isAdminLoggedIn={isAdminLoggedIn}

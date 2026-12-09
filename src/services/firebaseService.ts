@@ -9,10 +9,12 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { decodePublishedRow } from '../utils/publicationView';
+import { readPublicationConfig, isDirectoryReleased, type DirectoryStage } from '../../functions/src/publicationPolicy';
 import { buildApplicationUpdate } from '../utils/applicationUpdate';
 import { validateSubmissionSize } from '../utils/applicationSubmission';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest, ApplicationStatusResult } from '../types';
+import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest, ApplicationStatusResult, PublishedApplication } from '../types';
 import {
   DEFAULT_TIMELINE_CONFIG,
   loadApplications as loadLocalApplications,
@@ -77,13 +79,59 @@ export function sanitizeForFirestore(obj: Record<string, any>): Record<string, a
 /**
  * Subscribe to real-time applications updates from Firestore
  */
+export function subscribePublicApplications(
+  value: unknown,
+  onUpdate: (apps: PublishedApplication[]) => void,
+  onError?: (error: unknown) => void,
+  onStatus?: (status: ApplicationReadStatus) => void,
+): () => void {
+  onUpdate([]);
+  const config = readPublicationConfig(value);
+  if (!config) { onStatus?.('idle'); return () => {}; }
+  const stages = (['interview', 'awards'] as DirectoryStage[]).filter(stage => isDirectoryReleased(config, config.academicYear, stage));
+  if (!stages.length) { onStatus?.('server'); return () => {}; }
+  onStatus?.('loading');
+  let active = true;
+  const ready = new Set<DirectoryStage>();
+  const failed = new Map<DirectoryStage, ReadFailureStatus>();
+  const rows = new Map<DirectoryStage, PublishedApplication[]>();
+  const emit = () => {
+    if (!active) return;
+    if (failed.size) { onUpdate([]); onStatus?.(failed.values().next().value!); return; }
+    if (ready.size !== stages.length) return;
+    const combined = new Map<string, PublishedApplication>();
+    for (const stage of stages) for (const row of rows.get(stage) ?? []) combined.set(row.id, row);
+    onUpdate([...combined.values()]); onStatus?.('server');
+  };
+  const stops = stages.map(stage => onSnapshot(
+    collection(db, 'published_applications_v1', config.academicYear, stage),
+    { includeMetadataChanges: true },
+    snapshot => {
+      if (!active || snapshot.metadata.hasPendingWrites) return;
+      if (snapshot.metadata.fromCache) { ready.delete(stage); onUpdate([]); onStatus?.('cache'); return; }
+      const entries: PublishedApplication[] = [];
+      snapshot.forEach(row => {
+        const entry = decodePublishedRow(row.id, row.data(), stage);
+        if (entry && entry.academicYear === config.academicYear) entries.push(entry);
+      });
+      rows.set(stage, entries); ready.add(stage); failed.delete(stage); emit();
+    },
+    error => {
+      if (!active) return;
+      failed.set(stage, firestoreReadErrorStatus(error)); ready.delete(stage); emit(); onError?.(error);
+    },
+  ));
+  return () => { active = false; stops.forEach(stop => stop()); };
+}
+
 export function subscribeApplications(
   onUpdate: (apps: ScholarshipApplication[]) => void,
   onError?: (err: unknown) => void,
   onStatus?: (status: ApplicationReadStatus) => void,
   isAdmin = false,
 ): () => void {
-  const collectionName = isAdmin ? APPLICATIONS_COLLECTION : 'public_applications';
+  if (!isAdmin) { onUpdate([]); onStatus?.('permission-denied'); return () => {}; }
+  const collectionName = APPLICATIONS_COLLECTION;
   const appsRef = collection(db, collectionName);
 
   // Set up real-time listener with proper error callback as required by skill

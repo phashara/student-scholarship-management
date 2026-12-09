@@ -133,3 +133,15 @@ for(const amount of [0,1250])test('editor amount constraints admit server-valid 
  const {Edit}=components();const tree=await render(Edit,{isOpen:true,application:app({status:'awarded',awardedAmount:amount}),onClose(){},onSave:async()=>{}});await act(async()=>button(tree.root,'สถานะและการอนุมัติทุน').props.onClick());
  const input=tree.root.findAllByType('input').find(n=>n.props.type==='number');assert.ok(Number(input.props.min??0)<=amount);assert.ok(input.props.step==='any'||amount%Number(input.props.step??1)===0);
 });
+
+test('public announcement views hide names and draft award amounts until each official stage',async()=>{
+ const{Announcements}=components();const props={applications:[app({status:'awarded',awardedAmount:1250})],timelineConfig:{academicYear:'2569',systemPhase:'closed_screening',steps:[]},isAdminLoggedIn:false};const tree=await render(Announcements,props);
+ assert.equal(text(tree.toJSON()).includes('Synthetic Applicant'),false);
+ await act(async()=>tree.update(React.createElement(Announcements,{...props,timelineConfig:{...props.timelineConfig,systemPhase:'interview_announced'}})));
+ await act(async()=>button(tree.root,'2. ประกาศรายชื่อผู้ได้รับทุนการศึกษา').props.onClick());assert.equal(text(tree.toJSON()).includes('Synthetic Applicant'),false);assert.equal(text(tree.toJSON()).includes('฿1,250'),false);
+});
+test('public interview rows retain same-name applicants and sort by name without fabricated document scores',async()=>{
+ const{Announcements}=components();const published=(id,fullName,department='จิตวิทยา')=>({id:id.repeat(64),fullName,department,studyYear:'ชั้นปีที่ 1',academicYear:'2569',status:'eligible_for_interview'});
+ const tree=await render(Announcements,{applications:[published('b','Zeta applicant'),published('a','Alpha applicant'),published('c','Alpha applicant','ประวัติศาสตร์')],timelineConfig:{academicYear:'2569',systemPhase:'interview_announced',steps:[]},isAdminLoggedIn:false});
+ const names=tree.root.findAllByType('td').map(text).filter(value=>value==='Alpha applicant'||value==='Zeta applicant');assert.deepEqual(names,['Alpha applicant','Alpha applicant','Zeta applicant']);
+});
