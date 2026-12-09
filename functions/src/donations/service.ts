@@ -6,6 +6,7 @@ import { detectSlipImageType, sha256Hex } from './slip.js';
 import { formatReferenceCode, generateRandomPart } from './referenceCode.js';
 import { amountToThaiText } from './amountText.js';
 import { fundDelta } from './fundMath.js';
+import { buildPublicFundSummary } from './publicSummary.js';
 import type { WorkflowStatus } from './fundMath.js';
 import { writeDonationAudit } from './audit.js';
 
@@ -59,6 +60,87 @@ function optionalLine(value: unknown, max: number, label: string): string | unde
   const trimmed = value.trim();
   if (trimmed.length > max) throw new HttpsError('invalid-argument', `${label}ยาวเกินกำหนด`);
   return trimmed;
+}
+
+const FUND_TYPES = new Set(['general_pool', 'named_fund']);
+const FUND_STATUSES = new Set(['active', 'closed']);
+
+/**
+ * Fund setup is an admin-only act: it decides what the public page advertises
+ * and which bank account the printed form tells donors to use.
+ */
+/** Only raster images. An SVG served from a public bucket is a script the
+ * browser will run, and this bucket is `read: if true`. */
+function assertImageContentType(value: unknown): 'image/png' | 'image/jpeg' {
+  if (value === 'image/png' || value === 'image/jpeg') return value;
+  throw new HttpsError('invalid-argument', 'รองรับเฉพาะไฟล์ PNG หรือ JPEG');
+}
+
+function requireSuperAdmin(actor: Actor): void {
+  const claims = (actor.claims || {}) as Record<string, unknown>;
+  if (claims.email_verified !== true || claims.admin !== true) {
+    throw new HttpsError('permission-denied', 'เฉพาะผู้ดูแลระบบสูงสุดเท่านั้นที่ตั้งค่ากองทุนได้');
+  }
+}
+
+function requiredFundText(raw: Record<string, unknown>, key: string, max: number, label: string): string {
+  const value = raw[key];
+  if (typeof value !== 'string' || value.trim() === '' || value.trim().length > max) {
+    throw new HttpsError('invalid-argument', `${label}ไม่ถูกต้อง`);
+  }
+  return value.trim();
+}
+
+/** Satang, so a target or a carry-over can never arrive as a float. */
+function fundSatang(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new HttpsError('invalid-argument', `${label}ต้องเป็นจำนวนเต็มไม่ติดลบ`);
+  }
+  return value;
+}
+
+/**
+ * Builds the stored fund from an allowlist. totalConfirmedAmount,
+ * confirmedDonorCount and allocatedAmount are deliberately absent: they belong
+ * to the accounting path, and a settings form that could write them would let
+ * someone set a balance by hand instead of by recording donations.
+ */
+function validateFundInput(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new HttpsError('invalid-argument', 'ไม่พบข้อมูลกองทุน');
+  }
+  const input = raw as Record<string, unknown>;
+  const fundType = String(input.fundType ?? '');
+  if (!FUND_TYPES.has(fundType)) throw new HttpsError('invalid-argument', 'ประเภทกองทุนไม่ถูกต้อง');
+  const status = String(input.status ?? '');
+  if (!FUND_STATUSES.has(status)) throw new HttpsError('invalid-argument', 'สถานะกองทุนไม่ถูกต้อง');
+
+  const account = input.receivingAccountDisplay;
+  if (!account || typeof account !== 'object' || Array.isArray(account)) {
+    throw new HttpsError('invalid-argument', 'ไม่พบข้อมูลบัญชีรับโอน');
+  }
+  const acc = account as Record<string, unknown>;
+
+  const fund: Record<string, unknown> = {
+    title: requiredFundText(input, 'title', 200, 'ชื่อกองทุน'),
+    fundType,
+    status,
+    targetAmount: fundSatang(input.targetAmount, 'เป้าหมายกองทุน'),
+    initialCarryOverAmount: fundSatang(input.initialCarryOverAmount, 'ยอดยกมา'),
+    printHeaderOrgName: requiredFundText(input, 'printHeaderOrgName', 300, 'ชื่อหน่วยงานบนเอกสาร'),
+    receivingAccountDisplay: {
+      bankName: requiredFundText(acc, 'bankName', 100, 'ชื่อธนาคาร'),
+      accountName: requiredFundText(acc, 'accountName', 200, 'ชื่อบัญชี'),
+      accountNumber: requiredFundText(acc, 'accountNumber', 40, 'เลขที่บัญชี'),
+      ...(typeof acc.qrAssetPath === 'string' && acc.qrAssetPath !== ''
+        ? { qrAssetPath: acc.qrAssetPath }
+        : {}),
+    },
+  };
+  if (typeof input.restrictedDepartment === 'string' && input.restrictedDepartment.trim() !== '') {
+    fund.restrictedDepartment = input.restrictedDepartment.trim();
+  }
+  return fund;
 }
 
 function requireDonationAdmin(actor: Actor): void {
@@ -528,7 +610,100 @@ export function createDonationService(deps: DonationServiceDeps) {
     });
   }
 
-  return { submit, getTaxDetails, updateWorkflowStatus, amend, releaseSlipHash };
+  /**
+   * Creates or edits a fund, then refreshes its public summary in the same
+   * transaction.
+   *
+   * The refresh is here as well as in the trigger on purpose. The trigger is
+   * the thing that keeps the summary current as donations are verified, but a
+   * trigger on a named database that forgets its `database` option deploys
+   * cleanly and never fires. Writing the summary here means a freshly created
+   * fund is visible on the public page even if that happens.
+   */
+  async function upsertFund(
+    actor: Actor,
+    input: { fundId?: unknown; fund?: unknown },
+  ): Promise<{ fundId: string }> {
+    requireSuperAdmin(actor);
+    const fund = validateFundInput(input?.fund);
+
+    let fundId: string;
+    if (input?.fundId === undefined || input.fundId === null) {
+      fundId = db.collection('scholarship_funds').doc().id;
+    } else if (typeof input.fundId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(input.fundId)) {
+      fundId = input.fundId;
+    } else {
+      throw new HttpsError('invalid-argument', 'รหัสกองทุนไม่ถูกต้อง');
+    }
+
+    const fundRef = db.doc(`scholarship_funds/${fundId}`);
+    const summaryRef = db.doc(`public_fund_summaries/${fundId}`);
+
+    await db.runTransaction(async (tx) => {
+      const existing = await tx.get(fundRef);
+      const accounting = existing.exists
+        ? {}
+        : { totalConfirmedAmount: 0, confirmedDonorCount: 0, allocatedAmount: 0, createdAt: FieldValue.serverTimestamp() };
+
+      tx.set(fundRef, { ...fund, ...accounting, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+
+      const merged = { ...(existing.data() || {}), ...fund, ...accounting };
+      tx.set(summaryRef, {
+        ...buildPublicFundSummary(merged as Record<string, unknown>),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      writeDonationAudit(db, tx, {
+        action: 'upsert_fund',
+        target: fundId,
+        actorUid: actor.uid,
+        actorEmail: actor.email,
+      });
+    });
+
+    return { fundId };
+  }
+
+  /** Rebuilds one fund's public projection. Called by the Firestore trigger. */
+  async function syncPublicFundSummary(fundId: string): Promise<void> {
+    const snap = await db.doc(`scholarship_funds/${fundId}`).get();
+    if (!snap.exists) {
+      await db.doc(`public_fund_summaries/${fundId}`).delete();
+      return;
+    }
+    await db.doc(`public_fund_summaries/${fundId}`).set({
+      ...buildPublicFundSummary(snap.data() as Record<string, unknown>),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  }
+
+  /**
+   * Where a fund's QR image goes, and optionally a signed URL to put it there.
+   *
+   * The signer is injected so this is testable without the IAM role that v4
+   * signing needs (prerequisite P3). With no signer the path still comes back,
+   * which is what the fallback upload path uses.
+   */
+  async function buildFundQrUpload(
+    actor: Actor,
+    input: { fundId?: unknown; contentType?: unknown },
+    signUpload?: (assetPath: string, contentType: string) => Promise<string>,
+  ): Promise<{ assetPath: string; uploadUrl: string | null; contentType: string }> {
+    requireSuperAdmin(actor);
+    if (typeof input?.fundId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(input.fundId)) {
+      throw new HttpsError('invalid-argument', 'รหัสกองทุนไม่ถูกต้อง');
+    }
+    const contentType = assertImageContentType(input?.contentType);
+    const extension = contentType === 'image/png' ? 'png' : 'jpg';
+    const assetPath = `public_fund_assets/${input.fundId}/qr-${Date.now()}.${extension}`;
+    const uploadUrl = signUpload ? await signUpload(assetPath, contentType) : null;
+    return { assetPath, uploadUrl, contentType };
+  }
+
+  return {
+    submit, getTaxDetails, updateWorkflowStatus, amend, releaseSlipHash,
+    upsertFund, syncPublicFundSummary, buildFundQrUpload,
+  };
 }
 
 export type DonationService = ReturnType<typeof createDonationService>;

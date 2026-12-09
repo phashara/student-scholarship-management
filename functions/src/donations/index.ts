@@ -2,6 +2,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import type { Firestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { createDonationService } from './service.js';
 import { MAX_SLIP_BYTES } from './slip.js';
 
@@ -223,5 +224,55 @@ export const releaseSlipHash = onCall(
       donationId: request.data?.donationId,
       reason: request.data?.reason,
     });
+  },
+);
+
+export const upsertScholarshipFund = onCall(
+  { region, maxInstances: 2, invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    const actor = staffActor(request);
+    await enforceDonationRateLimit(request, 'fund', 60, 60 * 60 * 1000);
+    return service().upsertFund(actor, { fundId: request.data?.fundId, fund: request.data?.fund });
+  },
+);
+
+/**
+ * A v4 signed URL needs roles/iam.serviceAccountTokenCreator on the function's
+ * own service account (prerequisite P3). If that grant is missing the signing
+ * call fails, so the path is still returned and the client falls back to
+ * sending bytes through the callable.
+ */
+export const createFundQrUploadUrl = onCall(
+  { region, maxInstances: 2, invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    const actor = staffActor(request);
+    await enforceDonationRateLimit(request, 'fund_qr', 60, 60 * 60 * 1000);
+    return service().buildFundQrUpload(
+      actor,
+      { fundId: request.data?.fundId, contentType: request.data?.contentType },
+      async (assetPath, contentType) => {
+        const [url] = await getStorage().bucket().file(assetPath).getSignedUrl({
+          version: 'v4', action: 'write', contentType,
+          expires: Date.now() + 10 * 60 * 1000,
+        });
+        return url;
+      },
+    );
+  },
+);
+
+/**
+ * Keeps the public figures current as donations are verified.
+ *
+ * `database: databaseId` is not optional decoration. Omit it and the trigger
+ * binds to "(default)", which this project does not use: it would deploy
+ * cleanly, cost nothing, and never fire, and the public page would quietly
+ * freeze with no error anywhere. tests/rules/donation-trigger-config.cjs
+ * asserts the binding for exactly that reason.
+ */
+export const syncPublicFundSummary = onDocumentWritten(
+  { document: 'scholarship_funds/{fundId}', database: databaseId, region, maxInstances: 5 },
+  async (event) => {
+    await service().syncPublicFundSummary(event.params.fundId);
   },
 );
