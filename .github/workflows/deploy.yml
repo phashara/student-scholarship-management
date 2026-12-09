@@ -48,7 +48,13 @@ jobs:
 
       - name: Test submission and deletion safety
         run: node --test tests/*.cjs
+      - name: Test security rules
+        run: npm run test:rules
 
+      - name: Install functions dependencies
+        run: npm --prefix functions ci || npm --prefix functions install
+      - name: Build functions
+        run: npm --prefix functions run build
       - name: Type check
         run: npm run lint
 

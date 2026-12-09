@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// Deny-all baseline. Task 7 replaces this with the three zones in spec section 7.4:
+// public_fund_assets (public read), staging_slips (signed URL only), donation_slips
+// (donation_admin read). Every write stays server-side forever.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
