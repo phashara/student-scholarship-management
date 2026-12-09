@@ -2,6 +2,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import type { DonationFormInput, PublicFundSummary, SubmitDonationResult } from './types';
 import { fetchPublicFunds } from './donationService';
 import { DonationForm } from './form/DonationForm';
+import { ThankYouSlipModal } from './form/ThankYouSlipModal';
 
 const ACADEMIC_YEAR = '2569';
 
@@ -29,6 +30,12 @@ export const DonateApp: React.FC = () => {
   const [funds, setFunds] = useState<PublicFundSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [done, setDone] = useState<{ result: SubmitDonationResult; input: DonationFormInput } | null>(null);
+  /**
+   * Whether the slip is still on screen. It opens with `done` and closes on
+   * the donor's say-so, so it is never torn down by the same render that
+   * records the submit -- the defect this separate flag exists to prevent.
+   */
+  const [slipOpen, setSlipOpen] = useState(false);
 
   useEffect(() => {
     const onHashChange = () => setAdminRoute(isAdminRoute());
@@ -60,6 +67,14 @@ export const DonateApp: React.FC = () => {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
+      {done && slipOpen && (
+        <ThankYouSlipModal
+          result={done.result}
+          fund={funds?.find((item) => item.id === done.input.fundId)}
+          input={done.input}
+          onClose={() => setSlipOpen(false)}
+        />
+      )}
       <header>
         <h1 className="text-2xl font-semibold text-[#1C1C1E]">ร่วมบริจาคเพื่อทุนการศึกษา</h1>
         <p className="mt-2 text-sm text-[#3C3C43]">
@@ -77,6 +92,10 @@ export const DonateApp: React.FC = () => {
             <p className="mt-1 text-sm text-[#3C3C43]">
               จำนวนเงิน {done.result.amountThaiText}
             </p>
+            <button type="button" onClick={() => setSlipOpen(true)}
+              className="mt-4 rounded-xl bg-[#007AFF] px-4 py-2.5 text-sm font-semibold text-white">
+              เปิดใบขอบคุณเพื่อพิมพ์อีกครั้ง
+            </button>
           </div>
         ) : loadError ? (
           <p className="rounded-xl border border-[#FF3B30] bg-[#FFF5F5] p-4 text-sm text-[#C62828]">{loadError}</p>
@@ -90,7 +109,7 @@ export const DonateApp: React.FC = () => {
           <DonationForm
             funds={funds}
             academicYear={ACADEMIC_YEAR}
-            onDone={(result, input) => setDone({ result, input })}
+            onDone={(result, input) => { setDone({ result, input }); setSlipOpen(true); }}
           />
         )}
       </section>

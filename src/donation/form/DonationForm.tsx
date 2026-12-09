@@ -4,7 +4,6 @@ import { donationFormErrors } from '../formErrors';
 import { submitDonation } from '../donationService';
 import { SlipUploader } from './SlipUploader';
 import { TaxTrackFields } from './TaxTrackFields';
-import { ThankYouSlipModal } from './ThankYouSlipModal';
 
 type Props = {
   funds: PublicFundSummary[];
@@ -46,12 +45,6 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  /**
-   * Held here, not in DonateApp, so the slip appears over the form the moment
-   * the callable returns. The donor gets nothing by email, so the gap between
-   * a successful save and seeing the reference code must be zero.
-   */
-  const [slipShown, setSlipShown] = useState<SubmitDonationResult | null>(null);
 
   /**
    * Minted once and reused for every retry of the same gift.
@@ -87,7 +80,6 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
     setBusy(true);
     try {
       const result = await submitDonation(value, slip, submissionToken.current);
-      setSlipShown(result);
       onDone(result, value);
     } catch (error) {
       // Kept on screen with the form intact: the donor's typing is the one
@@ -102,15 +94,6 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
   };
 
   return (
-    <>
-    {slipShown && (
-      <ThankYouSlipModal
-        result={slipShown}
-        fund={chosenFund}
-        input={value}
-        onClose={() => setSlipShown(null)}
-      />
-    )}
     <form onSubmit={onSubmit} className="space-y-6" noValidate>
       <Row label="กองทุนที่ต้องการบริจาค" error={shown.fundId} required>
         <select
@@ -298,6 +281,5 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
         {busy ? 'กำลังบันทึก...' : 'บันทึกการบริจาค'}
       </button>
     </form>
-    </>
   );
 };

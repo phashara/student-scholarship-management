@@ -220,3 +220,48 @@ test('the donor page caps the wait rather than spinning forever', () => {
   assert.ok(source.includes('withTimeout('), 'fetchPublicFunds is wrapped');
   assert.ok(/FUND_LOAD_TIMEOUT_MS = \d/.test(source), 'the cap is a named constant');
 });
+
+// C1 from the final review: both client services built their own Firestore
+// handle from VITE_FIREBASE_DATABASE_ID, a variable defined in no .env, no
+// workflow and no example file. getFirestore(app) with one argument is the
+// (default) database, which this project does not use -- the donor page and
+// the staff dashboard both queried an empty database in production while every
+// test passed, because the emulator tests construct their own handle.
+test('no donation client module builds its own Firestore handle', () => {
+  const offenders = [];
+  for (const file of sourceFiles(['src/donation'])) {
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    if (/getFirestore\s*\(/.test(code)) offenders.push(file);
+    if (/VITE_FIREBASE_DATABASE_ID/.test(code)) offenders.push(`${file} (undefined env var)`);
+  }
+  assert.deepEqual([...offenders], []);
+});
+
+test('the donation services use the shared db, which carries the named database', () => {
+  for (const file of ['src/donation/donationService.ts', 'src/donation/adminService.ts']) {
+    const code = fs.readFileSync(file, 'utf8');
+    assert.ok(/import\s*\{[^}]*\bdb\b[^}]*\}\s*from\s*['"]\.\.\/firebase['"]/.test(code),
+      `${file} must take db from src/firebase.ts`);
+  }
+  const shared = fs.readFileSync('src/firebase.ts', 'utf8');
+  assert.ok(shared.includes('firestoreDatabaseId'), 'the shared module reads the named database id');
+});
+
+// C2 from the final review: the slip modal lived inside DonationForm while
+// DonateApp swapped the form out for a "done" panel in the same commit, so
+// React unmounted the form and the modal with it -- the donor never saw the
+// printable slip at all. With no email and no lookup page, that slip is the
+// only thing they take away, so it must be rendered by whatever survives the
+// submit, not by the component being replaced.
+test('the thank-you slip is rendered by the component that survives submitting', () => {
+  const form = stripComments(fs.readFileSync('src/donation/form/DonationForm.tsx', 'utf8'));
+  assert.equal(form.includes('ThankYouSlipModal'), false,
+    'the form is unmounted on success and cannot host the slip');
+
+  const app = stripComments(fs.readFileSync('src/donation/DonateApp.tsx', 'utf8'));
+  assert.ok(app.includes('ThankYouSlipModal'), 'DonateApp hosts the slip');
+  // It must hang off the same state that marks the submit complete, or it can
+  // be swapped away by the very render that sets that state.
+  assert.ok(/done\s*&&[\s\S]{0,400}ThankYouSlipModal|done\s*\?[\s\S]{0,600}ThankYouSlipModal/.test(app),
+    'the slip is tied to the done state');
+});

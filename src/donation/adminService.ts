@@ -1,16 +1,15 @@
-import '../firebase';
+// db, not just the side effect: src/firebase.ts is the one place that
+// reads firestoreDatabaseId from the config. A handle built here would
+// silently point at (default), which this project does not use.
+import { db } from '../firebase';
 import { getApp } from 'firebase/app';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import {
-  collection, getDocs, getFirestore, limit, orderBy, query, where,
-} from 'firebase/firestore';
+import {collection, getDocs, limit, orderBy, query, where} from 'firebase/firestore';
 
 const REGION = 'asia-southeast1';
-const DATABASE_ID = (import.meta.env?.VITE_FIREBASE_DATABASE_ID as string | undefined) || undefined;
 
 const app = getApp();
 const functions = getFunctions(app, REGION);
-const db = DATABASE_ID ? getFirestore(app, DATABASE_ID) : getFirestore(app);
 
 export type DonationRow = {
   id: string;

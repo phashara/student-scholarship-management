@@ -1,19 +1,20 @@
-import '../firebase';
+// db, not just the side effect: src/firebase.ts is the one place that
+// reads firestoreDatabaseId from the config. A handle built here would
+// silently point at (default), which this project does not use.
+import { db } from '../firebase';
 import { getApp } from 'firebase/app';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { collection, getDocs, getFirestore } from 'firebase/firestore';
+import {collection, getDocs} from 'firebase/firestore';
 import type { DonationFormInput, PublicFundSummary, SubmitDonationResult } from './types';
 import { blobToBase64, resizeSlipImage } from './utils/imageResize';
 import { withTimeout } from './utils/withTimeout';
 
 const REGION = 'asia-southeast1';
-const DATABASE_ID = (import.meta.env?.VITE_FIREBASE_DATABASE_ID as string | undefined) || undefined;
 
 /** The side-effect import above initialises the app and App Check; this takes
  * that same app rather than creating a second one. */
 const app = getApp();
 const functions = getFunctions(app, REGION);
-const db = DATABASE_ID ? getFirestore(app, DATABASE_ID) : getFirestore(app);
 
 const callCreateSlipUploadUrl = httpsCallable<
   { contentType: string },
