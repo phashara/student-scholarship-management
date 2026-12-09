@@ -25,9 +25,9 @@
 ## Task 1: Close three C2 minors
 Files functions/src/applicationUpdates.ts, src/components/ItemizedScoreModal.tsx, tests/application-updates.cjs, tests/application-update-ui.cjs; update C2 handoff.
 Interfaces: unchanged parser/service/callable contracts; notes callback Promise<void> only. Final stored payload validated after server updatedAt is inserted.
-- [ ] RED tests explicit clearFields:null rejects; exact850000 record with missing/short timestamp cannot grow over limit during service commit and creates no audit; valid just-under final payload passes; notes promise awaiting stays covered.
-- [ ] Implement strict omission default, shared effective-byte validation at final transaction state, narrow callback type; preserve legacy oversized shrinking behavior.
-- [ ] Build Functions; focused tests -> GREEN; root suite+lint+both builds; commit fix: finish C2 validation edge cases and update PR13 without deploying.
+- [x] RED tests explicit clearFields:null rejects; exact850000 record with missing/short timestamp cannot grow over limit during service commit and creates no audit; valid just-under final payload passes; notes promise awaiting stays covered.
+- [x] Implement strict omission default, shared effective-byte validation at final transaction state, narrow callback type; preserve legacy oversized shrinking behavior.
+- [x] Build Functions; focused tests -> GREEN; root suite+lint+both builds; commit fix: finish C2 validation edge cases and update PR13 without deploying.
 
 ## Task 2: Public privacy and status release contracts (C3)
 Files new functions/src/applicationVisibility.ts and tests/application-visibility.cjs; index.ts, firestore.rules, publicDirectory callable, projection/backfill service; src/types.ts, firebaseService.ts, StatusTracker.tsx, AnnouncementsSection.tsx, ApplicantListSection.tsx, PrivacyNotice.tsx; emulator and rendered UI tests.

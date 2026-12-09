@@ -26,11 +26,27 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Public list is a deliberately minimized projection maintained by a
-    // server-side trigger. It never contains IDs, contact data, or documents.
+    // Historical token-keyed projections are no longer public. Only the
+    // versioned, stage-specific directory below may disclose approved names.
     match /public_applications/{applicationId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    function directoryReleased(academicYear, stage) {
+      let configPath = /databases/$(database)/documents/timeline_configs/nu_socsci_2569;
+      return exists(configPath)
+        && get(configPath).data.get('academicYear', '') == academicYear
+        && (stage == 'interview'
+          ? get(configPath).data.get('systemPhase', '') in ['interview_announced', 'awarded']
+          : stage == 'awards' && get(configPath).data.get('systemPhase', '') == 'awarded');
+    }
+
+    // Each readable stage contains only that stage's approved fields. Draft
+    // award fields never coexist in a public interview document.
+    match /published_applications_v1/{academicYear}/{stage}/{publicId} {
+      allow read: if directoryReleased(academicYear, stage);
+      allow write: if false;
     }
 
     match /audit_logs/{logId} {

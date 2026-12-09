@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -16,11 +16,11 @@ import {
   Search,
   User,
 } from 'lucide-react';
-import { ScholarshipApplication, TimelineConfig } from '../types';
+import { ApplicationStatusResult, TimelineConfig } from '../types';
 
 interface StatusTrackerProps {
   applicationsAreCurrent?: boolean;
-  onLookup: (query: string) => Promise<ScholarshipApplication | null>;
+  onLookup: (query: string, academicYear?: string) => Promise<ApplicationStatusResult | null>;
   initialQuery?: string;
   timelineConfig?: TimelineConfig;
 }
@@ -33,23 +33,31 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
 }) => {
   const [query, setQuery] = useState(initialQuery);
   const [hasSearched, setHasSearched] = useState(Boolean(initialQuery));
-  const [matchedApp, setMatchedApp] = useState<ScholarshipApplication | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
+  const [matchedApp, setMatchedApp] = useState<ApplicationStatusResult | null>(null);
+  const [isSearching, setIsSearching] = useState(Boolean(initialQuery));
   const [searchError, setSearchError] = useState('');
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setHasSearched(true);
-    setIsSearching(true);
-    setSearchError('');
+  const lookupSequence = useRef(0);
+  const runLookup = async (value: string) => {
+    const sequence = ++lookupSequence.current;
+    setHasSearched(true); setIsSearching(true); setSearchError('');
     try {
-      setMatchedApp(await onLookup(query.trim()));
+      const result = await onLookup(value, timelineConfig?.academicYear);
+      if (sequence === lookupSequence.current) setMatchedApp(result);
     } catch {
-      setMatchedApp(null);
-      setSearchError('ยังตรวจสอบสถานะกับระบบไม่ได้ กรุณาลองใหม่หรือติดต่อเจ้าหน้าที่ โทร. 055-961911');
-    } finally {
-      setIsSearching(false);
-    }
+      if (sequence === lookupSequence.current) {
+        setMatchedApp(null);
+        setSearchError('ยังตรวจสอบสถานะกับระบบไม่ได้ กรุณาลองใหม่หรือติดต่อเจ้าหน้าที่ โทร. 055-961911');
+      }
+    } finally { if (sequence === lookupSequence.current) setIsSearching(false); }
+  };
+  useEffect(() => {
+    if (initialQuery.trim()) { setQuery(initialQuery); void runLookup(initialQuery.trim()); }
+    return () => { ++lookupSequence.current; };
+  }, [initialQuery, onLookup, timelineConfig?.academicYear]);
+  const handleSearch = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await runLookup(query.trim());
   };
 
   const interviewDateBadge =
@@ -57,8 +65,10 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
     timelineConfig?.steps?.find((s) => s.id === 'step-3')?.dateStr?.split('(')[0]?.trim() ||
     '15 ตุลาคม 2569';
 
-  const getStatusBadge = (status: ScholarshipApplication['status']) => {
+  const getStatusBadge = (status: ApplicationStatusResult['status']) => {
     switch (status) {
+      case 'pending_announcement':
+        return <div className="rounded-full bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900">รอประกาศผลอย่างเป็นทางการ</div>;
       case 'eligible_for_interview':
         return (
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-[#FF9500]/15 text-[#D97706] border border-[#FF9500]/30">
@@ -153,10 +163,6 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
 
                   <div>
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="font-mono text-xs font-semibold text-[#8E8E93]">
-                        {matchedApp.id}
-                      </span>
-                      <span className="text-black/20">•</span>
                       <span className="text-xs text-[#8E8E93]">
                         ปีการศึกษา {matchedApp.academicYear || '2569'}
                       </span>
@@ -221,7 +227,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
                     <span>ยินดีด้วย! ท่านได้รับการพิจารณาจัดสรรทุนการศึกษา ประจำปี 2569</span>
                   </div>
                   <p className="text-sm text-[#14532D] leading-relaxed">
-                    จำนวนทุนการศึกษาที่ได้รับ: <strong>{matchedApp.awardedAmount ? `${matchedApp.awardedAmount.toLocaleString()} บาท` : 'ตามประกาศคณะกรรมการ'}</strong>
+                    จำนวนทุนการศึกษาที่ได้รับ: <strong>{matchedApp.awardedAmount !== undefined ? `${matchedApp.awardedAmount.toLocaleString()} บาท` : 'ตามประกาศคณะกรรมการ'}</strong>
                   </p>
                   <div className="space-y-1.5 pt-1 border-t border-[#34C759]/20 text-xs text-[#166534]">
                     <p className="leading-relaxed">
@@ -252,7 +258,9 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
                 <div>
                   <span className="text-[#8E8E93] block text-[11px]">สถานะการยื่นคำขอ</span>
                   <span className="font-semibold text-[#007AFF]">
-                    {matchedApp.status === 'awarded'
+                    {matchedApp.status === 'pending_announcement'
+                      ? 'รอประกาศผลอย่างเป็นทางการ'
+                      : matchedApp.status === 'awarded'
                       ? 'ได้รับการจัดสรรทุน'
                       : matchedApp.status === 'eligible_for_interview'
                       ? 'รอสัมภาษณ์ทุน'

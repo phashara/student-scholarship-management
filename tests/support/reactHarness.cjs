@@ -18,7 +18,7 @@ function components(service={}){
   const result=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}});
   mod._compile(result.outputText,file);return mod.exports;
  }
- return {Announcements:load(path.join(root,'components/AnnouncementsSection.tsx')).AnnouncementsSection,Edit:load(path.join(root,'components/AdminEditApplicantModal.tsx')).AdminEditApplicantModal,Notes:load(path.join(root,'components/ItemizedScoreModal.tsx')).ItemizedScoreModal,Dashboard:load(path.join(root,'components/ReviewerDashboard.tsx')).ReviewerDashboard};
+ return {Status:load(path.join(root,'components/StatusTracker.tsx')).StatusTracker,Announcements:load(path.join(root,'components/AnnouncementsSection.tsx')).AnnouncementsSection,Edit:load(path.join(root,'components/AdminEditApplicantModal.tsx')).AdminEditApplicantModal,Notes:load(path.join(root,'components/ItemizedScoreModal.tsx')).ItemizedScoreModal,Dashboard:load(path.join(root,'components/ReviewerDashboard.tsx')).ReviewerDashboard};
 }
 const text=node=>typeof node==='string'?node:!node?'':Array.isArray(node)?node.map(text).join(''):text(node.children);
 const button=(root,label)=>root.findAllByType('button').find(node=>text(node).includes(label));

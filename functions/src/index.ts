@@ -8,15 +8,13 @@ import { defineString } from 'firebase-functions/params';
 import { createRoleService, requireCurrentAdmin, requireBootstrapActor } from './roleClaims.js';
 import { validateApplication } from './validation.js';
 import { createApplicationUpdateService } from './applicationUpdates.js';
+import { createApplicationVisibilityService } from './applicationVisibilityService.js';
 
 initializeApp();
 const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
 const db = getFirestore(databaseId);
 const applications = db.collection('scholarship_applications');
-const publicApplications = db.collection('public_applications');
-const metadata = db.collection('system_metadata');
 const region = 'asia-southeast1';
-const allowedStatuses = new Set(['submitted', 'eligible_for_interview', 'interviewed', 'awarded', 'not_selected']);
 
 const auditLogs = db.collection('audit_logs');
 
@@ -33,21 +31,6 @@ async function writeAuditLog(entry: {
   details?: Record<string, unknown>;
 }) {
   await auditLogs.add({ ...entry, timestamp: Date.now() }).catch(() => {});
-}
-
-function publicProjection(id: string, app: Record<string, unknown>) {
-  const projection: Record<string, unknown> = {
-    id,
-    fullName: String(app.fullName || '').slice(0, 200),
-    department: String(app.department || '').slice(0, 100),
-    studyYear: String(app.studyYear || '').slice(0, 50),
-    academicYear: String(app.academicYear || '').slice(0, 10),
-    status: allowedStatuses.has(String(app.status)) ? app.status : 'submitted',
-    createdAt: String(app.createdAt || ''),
-    finalRank: typeof app.finalRank === 'number' ? app.finalRank : null,
-  };
-  if (app.status === 'awarded' && typeof app.awardedAmount === 'number') projection.awardedAmount = app.awardedAmount;
-  return projection;
 }
 
 async function enforceRateLimit(request: { rawRequest: { ip?: string } }, action: string, limit: number, windowMs: number) {
@@ -70,13 +53,8 @@ export const syncPublicApplication = onDocumentWritten({
   database: databaseId,
   region,
 }, async (event) => {
-  const after = event.data?.after;
-  const id = event.params.applicationId;
-  if (!after?.exists) {
-    await publicApplications.doc(id).delete();
-    return;
-  }
-  await publicApplications.doc(id).set(publicProjection(id, after.data() as Record<string, unknown>), { merge: false });
+  const year = event.data?.after.data()?.academicYear ?? event.data?.before.data()?.academicYear;
+  await createApplicationVisibilityService({ db }).sync(event.params.applicationId, year);
 });
 
 export const submitApplication = onCall({ region, maxInstances: 10, invoker: 'public', enforceAppCheck: true }, async (request) => {
@@ -153,24 +131,12 @@ export const clearApplications = onCall({ region, maxInstances: 1, timeoutSecond
 
 export const getApplicationStatus = onCall({ region, maxInstances: 20, invoker: 'public', enforceAppCheck: true }, async (request) => {
   await enforceRateLimit(request, 'status', 60, 60 * 1000);
-  const query = String(request.data?.query || '').trim();
-  if (query.length < 6 || query.length > 64) throw new HttpsError('invalid-argument', 'กรอกรหัสนิสิตหรือเลขที่ใบสมัครให้ถูกต้อง');
-  let doc = await applications.doc(query).get();
-  if (!doc.exists && /^\d{8,12}$/.test(query)) {
-    const result = await applications.where('studentId', '==', query).limit(1).get();
-    doc = result.docs[0] || doc;
-  }
-  if (!doc.exists) return { application: null };
-  const data = doc.data()!;
-  return { application: {
-    id: doc.id,
-    department: data.department,
-    studyYear: data.studyYear,
-    academicYear: data.academicYear,
-    status: data.status,
-    createdAt: data.createdAt,
-    awardedAmount: data.awardedAmount,
-  } };
+  return { application: await createApplicationVisibilityService({ db }).lookup(request.data ?? {}) };
+});
+
+export const publicDirectory = onCall({ region, maxInstances: 10, invoker: 'public', enforceAppCheck: true }, async (request) => {
+  await enforceRateLimit(request, 'directory', 60, 60 * 1000);
+  return createApplicationVisibilityService({ db }).directory(request.data ?? {});
 });
 
 export const bootstrapFirstAdmin = onCall({ region, maxInstances: 1, concurrency: 1, timeoutSeconds: 60, invoker: 'public', enforceAppCheck: true }, async (request) => {
@@ -203,29 +169,8 @@ export const updateApplication = onCall({ region, maxInstances: 5, invoker: 'pub
 });
 
 export const backfillPublicApplications = onCall({ region, maxInstances: 1, timeoutSeconds: 540, invoker: 'public', enforceAppCheck: true }, async (request) => {
-  await requireCurrentAdmin(getAuth(), request);
-  const checkpoint = metadata.doc('public_applications_backfill');
-  const existingCheckpoint = await checkpoint.get();
-  if (existingCheckpoint.get('complete') === true) return { migrated: 0 };
-  let cursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
-  let count = 0;
-  while (true) {
-    let query = applications.orderBy('__name__').limit(400);
-    if (cursor) query = query.startAfter(cursor);
-    const page = await query.get();
-    if (page.empty) break;
-    const batch = db.batch();
-    page.docs.forEach((doc) => batch.set(publicApplications.doc(doc.id), publicProjection(doc.id, doc.data())));
-    await batch.commit();
-    count += page.size;
-    cursor = page.docs[page.docs.length - 1];
-  }
-  await checkpoint.set({ complete: true, migrated: count, completedAt: Date.now() });
-  await writeAuditLog({
-    action: 'backfill_public',
-    actor: String(request.auth?.token?.email || ''),
-    actorUid: String(request.auth?.uid || ''),
-    details: { migrated: count },
-  });
-  return { migrated: count };
+  const actor = await requireCurrentAdmin(getAuth(), request);
+  // An old empty request is a read-only preview. Rebuilding the directory now
+  // requires explicit year/count confirmation and never deletes private data.
+  return createApplicationVisibilityService({ db }).backfill(actor, request.data ?? {});
 });

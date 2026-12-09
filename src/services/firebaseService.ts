@@ -12,7 +12,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { buildApplicationUpdate } from '../utils/applicationUpdate';
 import { validateSubmissionSize } from '../utils/applicationSubmission';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest } from '../types';
+import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest, ApplicationStatusResult } from '../types';
 import {
   DEFAULT_TIMELINE_CONFIG,
   loadApplications as loadLocalApplications,
@@ -235,8 +235,9 @@ export async function deleteApplicationOnline(appId: string, studentId?: string)
   }
 }
 
-export async function lookupApplicationStatus(query: string): Promise<ScholarshipApplication | null> {
-  const result = await httpsCallable<{ query: string }, { application: ScholarshipApplication | null }>(functions, 'getApplicationStatus')({ query });
+export async function lookupApplicationStatus(query: string, academicYear?: string): Promise<ApplicationStatusResult | null> {
+  const input = academicYear ? { query, academicYear } : { query };
+  const result = await httpsCallable<{ query: string; academicYear?: string }, { application: ApplicationStatusResult | null }>(functions, 'getApplicationStatus')(input);
   return result.data.application;
 }
 
