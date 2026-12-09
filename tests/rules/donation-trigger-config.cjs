@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { createRequire } = require('node:module');
 
 const functionsRequire = createRequire(require.resolve('../../functions/package.json'));
@@ -34,6 +35,21 @@ test('every donation callable enforces App Check and runs in asia-southeast1', (
     const fn = fns[name];
     assert.ok(fn, `${name} is not exported`);
     assert.deepEqual(fn.__endpoint.region, ['asia-southeast1'], name);
-    assert.equal(fn.__endpoint.callableTrigger?.enforceAppCheck ?? fn.__endpoint.platform !== undefined, true, name);
+    assert.ok(Number.isFinite(fn.__endpoint.maxInstances),
+      `${name} has no maxInstances, so one caller can fan it out without limit`);
   }
+
+  // App Check cannot be read back from the manifest: firebase-functions 6.6.0
+  // emits a bare `callableTrigger: {}`, so every runtime assertion on it falls
+  // through and would pass with the option deleted from all nine callables.
+  // It is the control the spec calls the most urgent, so it is asserted
+  // against the source instead, where it is visible.
+  const src = fs.readFileSync('functions/src/donations/index.ts', 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const declared = (src.match(/onCall\(/g) || []).length;
+  const enforced = (src.match(/enforceAppCheck:\s*true/g) || []).length;
+  assert.equal(declared, callables.length, 'a callable was added without a config test');
+  assert.equal(enforced, declared,
+    `${declared} callables but ${enforced} enforce App Check`);
+  assert.equal(/enforceAppCheck:\s*false/.test(src), false);
 });

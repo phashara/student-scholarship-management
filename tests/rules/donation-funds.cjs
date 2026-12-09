@@ -91,13 +91,19 @@ test('admin can create a fund and it gets a public summary', async () => {
 // spec 13.4: admin SDK writes bypass rules and public_fund_summaries is
 // read:if true, so this projection is the only thing standing between the
 // bank account number and the open internet.
-test('the public summary carries no donor data and no account number', async () => {
+// The account IS published (spec 7.11 puts it in the donor form, and the donor
+// has not signed in); donor data is not. Those are different things: the
+// account is the faculty's own advertised information, the rest is other
+// people's.
+test('the public summary carries no donor data, but does carry the account', async () => {
   const s = await getPublicSummary(fundId);
-  for (const k of ['receivingAccountDisplay', 'donorEmail', 'wishMessage', 'allocatedAmount',
+  for (const k of ['donorEmail', 'wishMessage', 'allocatedAmount',
                    'printHeaderOrgName', 'initialCarryOverAmount', 'totalConfirmedAmount']) {
     assert.equal(s[k], undefined, k);
   }
-  assert.equal(JSON.stringify(s).includes('123-4-56789-0'), false);
+  assert.equal(s.receivingAccountDisplay.accountNumber, '123-4-56789-0');
+  assert.deepEqual(Object.keys(s.receivingAccountDisplay).sort(),
+    ['accountName', 'accountNumber', 'bankName']);
 });
 
 test('the projection is an allowlist, so an unexpected field cannot leak', () => {
@@ -107,13 +113,24 @@ test('the projection is an allowlist, so an unexpected field cannot leak', () =>
     confirmedDonorCount: 1,
     secretInternalNote: 'ห้ามเผยแพร่',
     donorList: ['ก', 'ข'],
-    receivingAccountDisplay: { accountNumber: '999-9-99999-9' },
+    receivingAccountDisplay: {
+      bankName: 'ธนาคารกรุงไทย', accountName: 'คณะสังคมศาสตร์',
+      accountNumber: '999-9-99999-9',
+      internalApprover: 'อาจารย์ ก', signatoryIdCard: '1234567890121',
+    },
   });
   assert.deepEqual(Object.keys(summary).sort(), [
-    'confirmedDonorCount', 'fundType', 'status', 'targetAmount', 'title', 'totalRaisedAmount',
+    'confirmedDonorCount', 'fundType', 'receivingAccountDisplay', 'status',
+    'targetAmount', 'title', 'totalRaisedAmount',
   ]);
-  assert.equal(JSON.stringify(summary).includes('999-9-99999-9'), false);
+  // The account is published on purpose -- a donor cannot transfer without it
+  // -- but it is its own allowlist, so nothing else on that object rides along.
+  assert.deepEqual(Object.keys(summary.receivingAccountDisplay).sort(),
+    ['accountName', 'accountNumber', 'bankName']);
+  assert.equal(JSON.stringify(summary).includes('1234567890121'), false);
+  assert.equal(JSON.stringify(summary).includes('อาจารย์ ก'), false);
   assert.equal(JSON.stringify(summary).includes('ห้ามเผยแพร่'), false);
+  assert.equal(JSON.stringify(summary).includes('ก","ข'), false);
 });
 
 test('totalRaisedAmount is carry-over plus confirmed, and the two stay separate on the fund', async () => {

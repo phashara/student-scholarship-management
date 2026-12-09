@@ -28,6 +28,7 @@ export type DonationRow = {
   staffNotes?: string | null;
   internalMemoRef?: string | null;
   amendmentCount?: number;
+  academicYear: string;
   wishMessage?: string | null;
   donorEmail?: string | null;
   donorPhone?: string | null;
@@ -115,9 +116,17 @@ export const createFundQrUploadUrl = httpsCallable<
   { assetPath: string; uploadUrl: string | null; contentType: string }
 >(functions, 'createFundQrUploadUrl');
 
-export async function listFundsForAdmin(): Promise<Record<string, unknown>[]> {
+export type AdminFund = {
+  id: string;
+  title: string;
+  /** Printed as the header of the A4 intake form. Configured per fund, because
+   * a named fund often carries the donor's or the endowment's name. */
+  printHeaderOrgName?: string;
+} & Record<string, unknown>;
+
+export async function listFundsForAdmin(): Promise<AdminFund[]> {
   const snapshot = await getDocs(collection(db, 'scholarship_funds'));
-  return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as AdminFund));
 }
 
 export const satangToBaht = (satang: number): string =>

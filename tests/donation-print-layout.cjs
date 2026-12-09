@@ -152,3 +152,26 @@ test('the taxpayer id is laid out in boxes the rules can style', () => {
   assert.equal((html.match(/<span class="digit">/g) || []).length, 13);
   assert.ok(/<style>[\s\S]*\.digit\s*\{/.test(html));
 });
+
+// I7 from the final review: the dashboard passed a hardcoded org name and
+// academic year to the A4 form, so a fund's configured printHeaderOrgName --
+// which upsertScholarshipFund validates and stores, and the fund form offers
+// as an editable field -- did nothing, and every form printed in 2570 would
+// still say 2569 on a document that reaches the finance division.
+const fsMod = require('node:fs');
+
+test('the printed form takes its header and year from the data, not a constant', () => {
+  const dash = fsMod.readFileSync('src/donation/admin/DonationAdminDashboard.tsx', 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  assert.equal(/const ACADEMIC_YEAR\s*=\s*['"]\d/.test(dash), false,
+    'the academic year is hardcoded in the dashboard');
+  assert.equal(/const PRINT_HEADER_ORG\s*=\s*['"]/.test(dash), false,
+    'the org name is hardcoded in the dashboard');
+  assert.ok(dash.includes('printHeaderOrgName'), 'the fund value is passed through');
+
+  // The fund list must carry the field, or the dashboard has nothing to pass.
+  const admin = fsMod.readFileSync('src/donation/adminService.ts', 'utf8');
+  assert.ok(admin.includes('printHeaderOrgName'), 'the fund row type carries the header');
+  assert.ok(/academicYear/.test(admin), 'the donation row carries its academic year');
+});

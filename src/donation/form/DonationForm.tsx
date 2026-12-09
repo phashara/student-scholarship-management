@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { DonationFormInput, PublicFundSummary, SubmitDonationResult } from '../types';
 import { donationFormErrors } from '../formErrors';
-import { submitDonation } from '../donationService';
+import { fundQrUrl, submitDonation } from '../donationService';
 import { SlipUploader } from './SlipUploader';
 import { TaxTrackFields } from './TaxTrackFields';
 
@@ -118,6 +118,38 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
             {chosenFund.targetAmount > 0
               && ` จากเป้าหมาย ${(chosenFund.targetAmount / 100).toLocaleString('th-TH')} บาท`}
           </p>
+        </div>
+      )}
+
+      {/* Without this the donor is asked to attach a slip for a transfer they
+          have no way to make. public_fund_assets is world-readable in
+          storage.rules for exactly this: the donor has not signed in. */}
+      {chosenFund?.receivingAccountDisplay && (
+        <div className="rounded-xl border-2 border-[#007AFF] bg-[#F0F7FF] p-4 text-sm">
+          <p className="font-semibold text-[#1C1C1E]">โอนเงินมาที่บัญชีนี้ แล้วแนบสลิปด้านล่าง</p>
+          <dl className="mt-2 space-y-1 text-[#3C3C43]">
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-[#6C6C70]">ธนาคาร</dt>
+              <dd className="font-medium">{chosenFund.receivingAccountDisplay.bankName}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-[#6C6C70]">ชื่อบัญชี</dt>
+              <dd className="font-medium">{chosenFund.receivingAccountDisplay.accountName}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-24 shrink-0 text-[#6C6C70]">เลขที่บัญชี</dt>
+              <dd className="font-mono font-medium">
+                {chosenFund.receivingAccountDisplay.accountNumber}
+              </dd>
+            </div>
+          </dl>
+          {chosenFund.receivingAccountDisplay.qrAssetPath && (
+            <img
+              src={fundQrUrl(chosenFund.receivingAccountDisplay.qrAssetPath)}
+              alt={`QR พร้อมเพย์สำหรับ ${chosenFund.title}`}
+              className="mt-3 h-48 w-48 rounded-lg border border-[#C7C7CC] bg-white object-contain p-1"
+            />
+          )}
         </div>
       )}
 

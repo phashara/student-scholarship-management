@@ -288,7 +288,13 @@ donate/index.html  →  หน้าผู้บริจาค + หน้า�
 
 ### 7.10 หน้าสาธารณะ — แสดงยอดรวมเท่านั้น
 
-`public_fund_summaries/{fundId}` มีแค่: `title, fundType, restrictedDepartment?, targetAmount, totalRaisedAmount(= carryOver + confirmed), confirmedDonorCount, status, updatedAt`
+`public_fund_summaries/{fundId}` มีแค่: `title, fundType, restrictedDepartment?, targetAmount, totalRaisedAmount(= carryOver + confirmed), confirmedDonorCount, status, updatedAt, receivingAccountDisplay?`
+
+`receivingAccountDisplay` มีได้แค่ `bankName, accountName, accountNumber, qrAssetPath?` เป็น allowlist ซ้อน allowlist
+เพิ่มเข้ามาหลังรีวิวทั้ง branch เพราะข้อ 7.11 วางบัญชี/QR ไว้ในฟอร์มของผู้บริจาคที่ยัง**ไม่ได้ล็อกอิน**
+ถ้าไม่เผยแพร่ ผู้บริจาคจะถูกขอให้แนบสลิปของการโอนที่เขาไม่มีทางโอนได้
+ข้อมูลบัญชีเป็นของคณะเองและประกาศอยู่แล้วบนโปสเตอร์ ต่างจากข้อมูลผู้บริจาคซึ่งเป็นของคนอื่น
+(`storage.rules` เปิด `public_fund_assets` ให้อ่านสาธารณะด้วยเหตุผลเดียวกันตั้งแต่แรก)
 
 **ไม่แสดง** รายชื่อผู้บริจาค ยอดรายคน และ `wishMessage`
 

@@ -265,3 +265,25 @@ test('the thank-you slip is rendered by the component that survives submitting',
   assert.ok(/done\s*&&[\s\S]{0,400}ThankYouSlipModal|done\s*\?[\s\S]{0,600}ThankYouSlipModal/.test(app),
     'the slip is tied to the done state');
 });
+
+// I2 from the final review: the dashboard's status and fund filters each pair
+// a where() with an orderBy(), which Firestore serves only from a composite
+// index. None was declared, so every filtered view failed with
+// FAILED_PRECONDITION and the raw message landed next to the "this account may
+// lack permission" copy -- staff would read it as a permissions problem.
+test('every filtered donation query has a composite index declared', () => {
+  const declared = JSON.parse(fs.readFileSync('firestore.indexes.json', 'utf8')).indexes
+    .map((index) => `${index.collectionGroup}:${index.fields.map((f) => f.fieldPath).join(',')}`);
+
+  for (const needed of [
+    'donations:workflowStatus,createdAt',
+    'donations:fundId,createdAt',
+    'donation_amendments:donationId,amendedAt',
+  ]) {
+    assert.ok(declared.includes(needed), `missing index ${needed}`);
+  }
+
+  const config = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+  assert.equal(config.firestore.indexes, 'firestore.indexes.json',
+    'declared indexes that firebase.json does not deploy are no indexes at all');
+});

@@ -24,6 +24,13 @@ export type DonationFormInput = {
 };
 
 export type PublicFundSummary = {
+  /** How to send the money. Absent until an admin configures the fund. */
+  receivingAccountDisplay?: {
+    bankName: string;
+    accountName: string;
+    accountNumber: string;
+    qrAssetPath?: string;
+  };
   id: string;
   title: string;
   fundType: string;

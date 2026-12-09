@@ -118,3 +118,16 @@ export async function submitDonation(
   const { data } = await callSubmitDonation({ donation, slip });
   return data;
 }
+
+/**
+ * A public download URL for a fund's QR image.
+ *
+ * Built by hand rather than with getDownloadURL, because the donor is not
+ * signed in and the SDK call would need a round trip and a token. These
+ * objects live under public_fund_assets, which storage.rules makes world
+ * readable precisely so this page can show them.
+ */
+export function fundQrUrl(assetPath: string): string {
+  const bucket = (getApp().options as { storageBucket?: string }).storageBucket ?? '';
+  return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(assetPath)}?alt=media`;
+}

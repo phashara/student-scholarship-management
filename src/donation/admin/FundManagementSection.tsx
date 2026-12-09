@@ -87,7 +87,24 @@ export const FundManagementSection: React.FC = () => {
         method: 'PUT', headers: { 'Content-Type': data.contentType }, body: file,
       });
       if (!response.ok) throw new Error(`อัปโหลดไม่สำเร็จ (${response.status})`);
-      setMessage('อัปโหลด QR เรียบร้อย');
+
+      // Without this the object sits in the bucket referenced by nothing: the
+      // admin sees "uploaded", reloads, and finds the fund unchanged.
+      const fund = (funds || []).find((item) => item.id === fundId);
+      const account = (fund?.receivingAccountDisplay || {}) as Record<string, string>;
+      await upsertScholarshipFund({
+        fundId,
+        fund: {
+          receivingAccountDisplay: {
+            bankName: account.bankName || '',
+            accountName: account.accountName || '',
+            accountNumber: account.accountNumber || '',
+            qrAssetPath: data.assetPath,
+          },
+        },
+      });
+      setMessage('อัปโหลด QR เรียบร้อย และผูกกับกองทุนแล้ว');
+      await reload();
     } catch (e) {
       setError((e as { message?: string })?.message || 'อัปโหลด QR ไม่สำเร็จ');
     } finally { setBusy(false); }

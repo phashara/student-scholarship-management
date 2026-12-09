@@ -4,7 +4,7 @@ import { auth } from '../../firebase';
 import {
   NEXT_STATUSES, WORKFLOW_LABELS, listDonations, listFundsForAdmin,
   loadTaxDetails, releaseSlipHash, satangToBaht, setWorkflowStatus,
-  type DonationRow, type TaxDetails,
+  type AdminFund, type DonationRow, type TaxDetails,
 } from '../adminService';
 import { AmendDonationModal } from './AmendDonationModal';
 import { FundManagementSection } from './FundManagementSection';
@@ -13,15 +13,20 @@ import { FundManagementSection } from './FundManagementSection';
  * page never touch. */
 const DonationIntakePrintModal = React.lazy(() => import('./DonationIntakePrintModal'));
 
-const ACADEMIC_YEAR = '2569';
-const PRINT_HEADER_ORG = 'คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร';
+/**
+ * Printed only when a fund has no header of its own. The per-fund value is
+ * what staff configure, and the donation's own academicYear is what belongs on
+ * its form -- a constant here would still say 2569 in 2570, on a document that
+ * reaches the finance division.
+ */
+const FALLBACK_PRINT_HEADER = 'คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร';
 
 const control = 'rounded-lg border border-[#C7C7CC] px-3 py-2 text-sm';
 
 export const DonationAdminDashboard: React.FC = () => {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [rows, setRows] = useState<DonationRow[] | null>(null);
-  const [funds, setFunds] = useState<{ id: string; title: string }[]>([]);
+  const [funds, setFunds] = useState<AdminFund[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [fundFilter, setFundFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +53,7 @@ export const DonationAdminDashboard: React.FC = () => {
   useEffect(() => {
     if (!user) return;
     listFundsForAdmin()
-      .then((list) => setFunds(list.map((f) => ({ id: String(f.id), title: String(f.title) }))))
+      .then(setFunds)
       .catch(() => setFunds([]));
   }, [user]);
 
@@ -117,9 +122,12 @@ export const DonationAdminDashboard: React.FC = () => {
         <Suspense fallback={null}>
           <DonationIntakePrintModal
             donation={printing}
-            fundTitle={funds.find((f) => f.id === printing.fundId)?.title || printing.fundId}
-            printHeaderOrgName={PRINT_HEADER_ORG}
-            academicYear={ACADEMIC_YEAR}
+            fundTitle={String(funds.find((f) => f.id === printing.fundId)?.title || printing.fundId)}
+            printHeaderOrgName={
+              String(funds.find((f) => f.id === printing.fundId)?.printHeaderOrgName
+                || FALLBACK_PRINT_HEADER)
+            }
+            academicYear={printing.academicYear}
             actorEmail={user.email || ''}
             onClose={() => setPrinting(null)}
           />
@@ -143,7 +151,7 @@ export const DonationAdminDashboard: React.FC = () => {
         </select>
         <select className={control} value={fundFilter} onChange={(e) => setFundFilter(e.target.value)}>
           <option value="">ทุกกองทุน</option>
-          {funds.map((fund) => <option key={fund.id} value={fund.id}>{fund.title}</option>)}
+          {funds.map((fund) => <option key={fund.id} value={fund.id}>{String(fund.title)}</option>)}
         </select>
         <button type="button" className={control} onClick={reload}>รีเฟรช</button>
       </div>
