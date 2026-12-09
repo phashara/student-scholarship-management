@@ -1,9 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import type { DonationFormInput, PublicFundSummary, SubmitDonationResult } from './types';
 import { fetchPublicFunds } from './donationService';
 import { DonationForm } from './form/DonationForm';
 
 const ACADEMIC_YEAR = '2569';
+
+/**
+ * Lazily loaded so a donor never downloads the staff dashboard, the admin
+ * callables or the Firebase Auth popup code. The donation entry is already a
+ * separate Vite bundle from the student app; this keeps the donor's half of it
+ * small as well.
+ */
+const DonationAdminDashboard = React.lazy(() => import('./admin/DonationAdminDashboard'));
+
+const isAdminRoute = () => window.location.hash.replace(/^#\/?/, '') === 'admin';
 
 /**
  * The donor-facing entry.
@@ -15,17 +25,38 @@ const ACADEMIC_YEAR = '2569';
  * own Vite entry.
  */
 export const DonateApp: React.FC = () => {
+  const [adminRoute, setAdminRoute] = useState(isAdminRoute);
   const [funds, setFunds] = useState<PublicFundSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [done, setDone] = useState<{ result: SubmitDonationResult; input: DonationFormInput } | null>(null);
 
   useEffect(() => {
+    const onHashChange = () => setAdminRoute(isAdminRoute());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (adminRoute) return undefined;
     let cancelled = false;
     fetchPublicFunds()
       .then((list) => { if (!cancelled) setFunds(list); })
-      .catch(() => { if (!cancelled) setLoadError('โหลดรายการกองทุนไม่สำเร็จ กรุณาลองรีเฟรชหน้านี้'); });
+      .catch((error) => {
+        if (cancelled) return;
+        setLoadError((error as Error)?.message === 'fund-load-timeout'
+          ? 'เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วกดรีเฟรชหน้านี้'
+          : 'โหลดรายการกองทุนไม่สำเร็จ กรุณาลองรีเฟรชหน้านี้');
+      });
     return () => { cancelled = true; };
-  }, []);
+  }, [adminRoute]);
+
+  if (adminRoute) {
+    return (
+      <Suspense fallback={<p className="p-8 text-sm text-[#6C6C70]">กำลังโหลดหน้าเจ้าหน้าที่...</p>}>
+        <DonationAdminDashboard />
+      </Suspense>
+    );
+  }
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">

@@ -285,3 +285,16 @@ export const createSlipUploadUrl = onCall(
       },
     ),
 );
+
+/**
+ * donation_amendments is read:if false, so this is the only way to the trail.
+ * The audit record shares the read's transaction (see service.getAmendments).
+ */
+export const getDonationAmendments = onCall(
+  { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    const actor = staffActor(request);
+    await enforceDonationRateLimit(request, 'read_amendments', 300, 60 * 60 * 1000);
+    return service().getAmendments(actor, { donationId: request.data?.donationId });
+  },
+);

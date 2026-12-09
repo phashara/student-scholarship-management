@@ -21,6 +21,7 @@ export type DonationAuditEntry = {
     | 'change_workflow_status'
     | 'release_slip_hash'
     | 'upsert_fund'
+    | 'read_amendments'
     | 'print_intake_form'
     | 'attach_slip';
   target: string;

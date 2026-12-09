@@ -8,7 +8,9 @@ function loadTs(path, names) {
   const source = stripTypeScriptTypes(fs.readFileSync(path, 'utf8'))
     .replace(/import[\s\S]*?from ['"][^'"]+['"];?/g, '')
     .replace(/export /g, '');
-  return vm.runInNewContext(`${source}\n({${names.join(',')}})`, { console });
+  return vm.runInNewContext(`${source}\n({${names.join(',')}})`, {
+    console, setTimeout, clearTimeout, Promise, Error,
+  });
 }
 
 const loaded = loadTs('src/donation/formErrors.ts', ['donationFormErrors', 'isValidThaiTaxId']);
@@ -125,23 +127,57 @@ test('track 1 needs an entity type and a delivery preference from the known sets
 // spec 7.9: the donation entry must not read the student applicant list. A
 // permanent test rather than a one-off grep, because the thing that would
 // reintroduce it is someone copying a listener out of the main app later.
-test('no donation source reads public_applications outside comments', () => {
-  const roots = ['src/donation', 'donate'];
-  const offenders = [];
+/** Every .ts/.tsx/.html file under the given roots, recursively. */
+function sourceFiles(roots) {
+  const found = [];
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = `${dir}/${entry.name}`;
       if (entry.isDirectory()) { walk(full); continue; }
-      if (!/\.(ts|tsx|html)$/.test(entry.name)) continue;
-      const code = fs.readFileSync(full, 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/<!--[\s\S]*?-->/g, '');
-      if (code.includes('public_applications')) offenders.push(full);
+      if (/\.(ts|tsx|html)$/.test(entry.name)) found.push(full);
     }
   };
   for (const root of roots) if (fs.existsSync(root)) walk(root);
-  assert.deepEqual(offenders, []);
+  return found;
+}
+
+/** Block, line and HTML comments removed, so a collection named only in a
+ * comment explaining why it must not be read does not fail these checks. */
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+}
+
+test('no donation source reads public_applications outside comments', () => {
+  const offenders = sourceFiles(['src/donation', 'donate'])
+    .filter((file) => stripComments(fs.readFileSync(file, 'utf8')).includes('public_applications'));
+  assert.deepEqual([...offenders], []);
+});
+
+// Task 16 step 2, as a standing test rather than a one-off grep: the taxpayer
+// id and the receipt address live in a collection every client is denied, and
+// the only way to them is the audited callable. A direct query would be the
+// unaudited back door the whole design exists to prevent (spec 6.4).
+test('no client code names the tax collection outside comments', () => {
+  const offenders = [];
+  for (const file of sourceFiles(['src', 'donate'])) {
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    if (code.includes('donation_tax_details')) offenders.push(file);
+  }
+  assert.deepEqual([...offenders], []);
+});
+
+test('the admin client reaches tax details and the amendment trail only by callable', () => {
+  const admin = fs.readFileSync('src/donation/adminService.ts', 'utf8');
+  for (const name of ['getDonationTaxDetails', 'getDonationAmendments']) {
+    assert.ok(admin.includes(`httpsCallable`), 'callables are used');
+    assert.ok(admin.includes(name), `${name} is wired`);
+  }
+  // donation_amendments is read:if false, so a collection() on it would fail
+  // at runtime for every staff member -- catch it here instead.
+  assert.equal(stripComments(admin).includes("'donation_amendments'"), false);
 });
 
 test('the client validation limits match the server validator field for field', () => {
@@ -155,4 +191,32 @@ test('the client validation limits match the server validator field for field', 
     assert.ok(new RegExp(`${field}'?,?\\s*:?\\s*${limit}`).test(server), `server ${field}`);
     assert.ok(new RegExp(`'${field}',\\s*${limit}`).test(client), `client ${field}`);
   }
+});
+
+// Found by loading the donor page and watching it: the Firestore client
+// retries forever, so without this cap the donor sees the loading line and
+// never learns the connection failed.
+const timeoutMod = loadTs('src/donation/utils/withTimeout.ts', ['withTimeout']);
+
+test('a slow load is turned into an error the donor can act on', async () => {
+  const never = new Promise(() => {});
+  await assert.rejects(
+    () => timeoutMod.withTimeout(never, 20, 'fund-load-timeout'),
+    (e) => e.message === 'fund-load-timeout');
+});
+
+test('a result that arrives in time passes straight through', async () => {
+  assert.equal(await timeoutMod.withTimeout(Promise.resolve('ok'), 1000, 'x'), 'ok');
+});
+
+test('the original failure is reported, not the timeout', async () => {
+  await assert.rejects(
+    () => timeoutMod.withTimeout(Promise.reject(new Error('permission-denied')), 1000, 'x'),
+    (e) => e.message === 'permission-denied');
+});
+
+test('the donor page caps the wait rather than spinning forever', () => {
+  const source = fs.readFileSync('src/donation/donationService.ts', 'utf8');
+  assert.ok(source.includes('withTimeout('), 'fetchPublicFunds is wrapped');
+  assert.ok(/FUND_LOAD_TIMEOUT_MS = \d/.test(source), 'the cap is a named constant');
 });

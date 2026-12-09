@@ -767,8 +767,43 @@ export function createDonationService(deps: DonationServiceDeps) {
     };
   }
 
+  /**
+   * The amendment trail, with its own audit record.
+   *
+   * donation_amendments is `read: if false` for the same reason
+   * donation_tax_details is: oldValue/newValue echo the receipt name, address
+   * and phone, so a directly readable trail would be an unaudited second door
+   * to exactly the data the locked collection protects (spec 13.1). The audit
+   * write shares the transaction with the read, so it cannot be skipped.
+   */
+  async function getAmendments(
+    actor: Actor,
+    input: { donationId?: unknown },
+  ): Promise<{ amendments: Record<string, unknown>[] }> {
+    requireDonationAdmin(actor);
+    const donationId = requireDonationId(input?.donationId);
+
+    const query = db.collection('donation_amendments').where('donationId', '==', donationId);
+
+    return db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(query);
+      const amendments = snapshot.docs
+        .map((doc) => doc.data() as DocumentData)
+        .sort((a, b) => Number(b.amendedAt?.toMillis?.() ?? 0) - Number(a.amendedAt?.toMillis?.() ?? 0));
+
+      writeDonationAudit(db, tx, {
+        action: 'read_amendments',
+        target: donationId,
+        actorUid: actor.uid,
+        actorEmail: actor.email,
+      });
+
+      return { amendments };
+    });
+  }
+
   return {
-    submit, getTaxDetails, updateWorkflowStatus, amend, releaseSlipHash,
+    submit, getTaxDetails, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
     enforceIpRateLimit, createSlipUpload,
     upsertFund, syncPublicFundSummary, buildFundQrUpload,
   };

@@ -4,6 +4,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { collection, getDocs, getFirestore } from 'firebase/firestore';
 import type { DonationFormInput, PublicFundSummary, SubmitDonationResult } from './types';
 import { blobToBase64, resizeSlipImage } from './utils/imageResize';
+import { withTimeout } from './utils/withTimeout';
 
 const REGION = 'asia-southeast1';
 const DATABASE_ID = (import.meta.env?.VITE_FIREBASE_DATABASE_ID as string | undefined) || undefined;
@@ -30,12 +31,20 @@ const callSubmitDonation = httpsCallable<
  * student applicant list, and a listener here would pull it into the donation
  * bundle as well.
  */
-export async function fetchPublicFunds(): Promise<PublicFundSummary[]> {
+/** Long enough for a slow phone connection, short enough that a donor is not
+ * left guessing (see utils/withTimeout for why this cap exists at all). */
+const FUND_LOAD_TIMEOUT_MS = 12_000;
+
+async function loadPublicFunds(): Promise<PublicFundSummary[]> {
   const snapshot = await getDocs(collection(db, 'public_fund_summaries'));
   return snapshot.docs
     .map((doc) => ({ id: doc.id, ...(doc.data() as Omit<PublicFundSummary, 'id'>) }))
     .filter((fund) => fund.status === 'active')
     .sort((a, b) => a.title.localeCompare(b.title, 'th'));
+}
+
+export function fetchPublicFunds(): Promise<PublicFundSummary[]> {
+  return withTimeout(loadPublicFunds(), FUND_LOAD_TIMEOUT_MS, 'fund-load-timeout');
 }
 
 /** Splits the flat form into the nested shape the callable validates. */

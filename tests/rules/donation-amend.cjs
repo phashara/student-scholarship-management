@@ -180,3 +180,36 @@ test('scholarship_admin cannot release a slip hash', async () => {
     () => service.releaseSlipHash(scholarshipAdmin, { donationId, reason: 'x' }),
     (e) => e.code === 'permission-denied');
 });
+
+// spec 13.1: the trail echoes receipt fields, so reading it is as sensitive as
+// reading donation_tax_details and goes through an audited callable too.
+test('the amendment trail is served by an audited callable', async () => {
+  await amend(donationId, { taxReceiptName: 'ชื่อใหม่' }, 'พิมพ์ผิด');
+  const out = await service.getAmendments(donationAdmin, { donationId });
+  assert.equal(out.amendments.length, 1);
+  assert.equal(out.amendments[0].fieldPath, 'taxReceiptName');
+  assert.equal(out.amendments[0].oldValue, 'นายทดสอบ ใจดี');
+  const logs = await auditFor(donationId, 'read_amendments');
+  assert.equal(logs.length, 1);
+  assert.equal(typeof logs[0].timestamp.toDate, 'function');
+});
+
+test('scholarship_admin cannot read the amendment trail and leaves no audit', async () => {
+  await amend(donationId, { amount: '4000' }, 'สลิปไม่ตรง');
+  await assert.rejects(
+    () => service.getAmendments(scholarshipAdmin, { donationId }),
+    (e) => e.code === 'permission-denied');
+  await assert.rejects(() => service.getAmendments(anon, { donationId }));
+  assert.equal((await auditFor(donationId, 'read_amendments')).length, 0);
+});
+
+test('the amendment trail comes back newest first and carries who and why', async () => {
+  await amend(donationId, { amount: '4000' }, 'ครั้งแรก');
+  await amend(donationId, { amount: '3000' }, 'ครั้งที่สอง');
+  const { amendments } = await service.getAmendments(donationAdmin, { donationId });
+  assert.equal(amendments.length, 2);
+  assert.equal(amendments[0].reason, 'ครั้งที่สอง');
+  assert.equal(amendments[0].newValue, 300000);
+  assert.equal(amendments[0].amendedByEmail, 'staff@nu.ac.th');
+  assert.ok(amendments[0].amendedAt);
+});
