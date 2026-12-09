@@ -28,7 +28,8 @@ test('the public summary trigger is bound to the named database and region', () 
 
 test('every donation callable enforces App Check and runs in asia-southeast1', () => {
   const callables = ['submitDonation', 'getDonationTaxDetails', 'updateDonationWorkflowStatus',
-    'amendDonation', 'releaseSlipHash', 'upsertScholarshipFund', 'createFundQrUploadUrl'];
+    'amendDonation', 'releaseSlipHash', 'upsertScholarshipFund', 'createFundQrUploadUrl',
+    'createSlipUploadUrl'];
   for (const name of callables) {
     const fn = fns[name];
     assert.ok(fn, `${name} is not exported`);

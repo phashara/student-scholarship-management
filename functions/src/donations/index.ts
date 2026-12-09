@@ -32,31 +32,18 @@ function service(): ReturnType<typeof createDonationService> {
 }
 
 /**
- * Same collection and same window semantics as enforceRateLimit in
- * functions/src/index.ts, duplicated rather than imported on purpose: this
- * branch only ever appends to that file, so that Phase 0's concurrent work on
- * it never has to resolve a conflict here.
+ * Delegates to the service, which owns the budget so that the limits are
+ * exercised by the emulator tests. Same collection and window semantics as
+ * Phase 1's enforceRateLimit, kept separate from it so this branch only ever
+ * appends to functions/src/index.ts.
  */
 async function enforceDonationRateLimit(
-  request: { rawRequest: { ip?: string } },
+  request: { rawRequest?: { ip?: string } },
   action: string,
   limit: number,
   windowMs: number,
 ): Promise<void> {
-  const ip = request.rawRequest?.ip || 'unknown';
-  const ref = db().collection('api_rate_limits').doc(`donation_${action}_${ip}`);
-  const now = Date.now();
-  await db().runTransaction(async (tx) => {
-    const current = await tx.get(ref);
-    const data = current.data();
-    const start = typeof data?.windowStartedAt === 'number' ? data.windowStartedAt : now;
-    const expired = now - start >= windowMs;
-    const count = expired ? 0 : Number(data?.count || 0);
-    if (count >= limit) {
-      throw new HttpsError('resource-exhausted', 'มีการใช้งานถี่เกินไป กรุณารอสักครู่แล้วลองใหม่');
-    }
-    tx.set(ref, { windowStartedAt: expired ? now : start, count: count + 1 });
-  });
+  await service().enforceIpRateLimit(request.rawRequest?.ip, action, limit, windowMs);
 }
 
 /**
@@ -275,4 +262,26 @@ export const syncPublicFundSummary = onDocumentWritten(
   async (event) => {
     await service().syncPublicFundSummary(event.params.fundId);
   },
+);
+
+/**
+ * Public and unauthenticated: a donor is not signed in. App Check and the
+ * per-IP budget are the whole defence, which is why prerequisite P2 (App Check
+ * enforcement) is a go-live gate and not a nicety — on Blaze there is no hard
+ * spending cap behind it.
+ */
+export const createSlipUploadUrl = onCall(
+  { region, maxInstances: 10, invoker: 'public', enforceAppCheck: true },
+  async (request) =>
+    service().createSlipUpload(
+      request.rawRequest?.ip,
+      { contentType: request.data?.contentType },
+      async (stagingPath, contentType) => {
+        const [url] = await getStorage().bucket().file(stagingPath).getSignedUrl({
+          version: 'v4', action: 'write', contentType,
+          expires: Date.now() + 10 * 60 * 1000,
+        });
+        return url;
+      },
+    ),
 );

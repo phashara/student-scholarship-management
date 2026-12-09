@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
@@ -700,8 +701,75 @@ export function createDonationService(deps: DonationServiceDeps) {
     return { assetPath, uploadUrl, contentType };
   }
 
+  /**
+   * Per-IP budget, in the same collection and with the same window semantics as
+   * Phase 1's enforceRateLimit. It lives on the service rather than in the
+   * callable so the limits are actually testable against a real database —
+   * a rate limit nobody has watched reject anything is a comment.
+   *
+   * An absent IP is treated as a single shared bucket, not as unlimited:
+   * "unknown" must be the most restricted caller, not the least.
+   */
+  async function enforceIpRateLimit(
+    ip: string | undefined | null,
+    action: string,
+    limit: number,
+    windowMs: number,
+  ): Promise<void> {
+    const ref = db.doc(`api_rate_limits/donation_${action}_${ip || 'unknown'}`);
+    const now = Date.now();
+    await db.runTransaction(async (tx) => {
+      const current = await tx.get(ref);
+      const data = current.data();
+      const start = typeof data?.windowStartedAt === 'number' ? data.windowStartedAt : now;
+      const expired = now - start >= windowMs;
+      const count = expired ? 0 : Number(data?.count || 0);
+      if (count >= limit) {
+        throw new HttpsError('resource-exhausted', 'มีการใช้งานถี่เกินไป กรุณารอสักครู่แล้วลองใหม่');
+      }
+      tx.set(ref, { windowStartedAt: expired ? now : start, count: count + 1 });
+    });
+  }
+
+  /**
+   * Hands a donor somewhere to put their slip before it has been validated.
+   *
+   * The content type is checked before the budget is touched, so a caller
+   * fumbling the type does not spend the donor's allowance. The path is a
+   * random UUID because the staging prefix is unreadable but writable through
+   * the signed URL: a guessable path would be a path a stranger could overwrite
+   * between the donor's upload and the submit that reads it.
+   *
+   * The signer is injected. v4 signing needs
+   * roles/iam.serviceAccountTokenCreator on the function's own service account
+   * (prerequisite P3), which no test can have; with no signer the path still
+   * comes back and the client falls back to sending bytes through
+   * submitDonation (spec 7.4).
+   */
+  async function createSlipUpload(
+    ip: string | undefined | null,
+    input: { contentType?: unknown },
+    signUpload?: (stagingPath: string, contentType: string) => Promise<string>,
+  ): Promise<{ stagingPath: string; uploadUrl: string | null; expiresAt: string; contentType: string }> {
+    const contentType = assertImageContentType(input?.contentType);
+    await enforceIpRateLimit(ip, 'slip_upload', 30, 60 * 60 * 1000);
+
+    const extension = contentType === 'image/png' ? 'png' : 'jpg';
+    const stagingPath = `staging_slips/${randomUUID()}.${extension}`;
+    const expiresAtMs = Date.now() + 10 * 60 * 1000;
+    const uploadUrl = signUpload ? await signUpload(stagingPath, contentType) : null;
+
+    return {
+      stagingPath,
+      uploadUrl,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      contentType,
+    };
+  }
+
   return {
     submit, getTaxDetails, updateWorkflowStatus, amend, releaseSlipHash,
+    enforceIpRateLimit, createSlipUpload,
     upsertFund, syncPublicFundSummary, buildFundQrUpload,
   };
 }
