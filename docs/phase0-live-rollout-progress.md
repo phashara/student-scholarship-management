@@ -38,3 +38,7 @@ User clarified that published recipient names must remain visible. Read-only liv
 ## Audited timeline implementation
 
 Timeline saves now use the guarded/AppCheck callable and a single transaction for config+server-time audit; nested steps/string arrays are validated, stale versions fail, customized dates survive reads, and changing year closes the new round before a separate opening/publication action. Editors await acknowledgement and retain failed drafts. Root329/329, focused namedDB8/8, lint and both builds pass. No live timeline or application writes were performed. Submission/delete/clear lifecycle work and full reviewed rollout remain pending.
+
+## Application lifecycle implementation
+
+Source now routes submission/deletion/clear through atomic audited services. New submissions require the configured open/current year, one(year,studentId) reservation and server timestamps; same-token retries return the original record after closure. Legacy duplicates block new records. Single deletes remove derived projections with their audit and retain the identity barrier. Clear is now an actor-bound,15-minute preview/typed year-count confirmation with frozen document generations and durable bounded progress; old empty/unscoped requests reject. Other-year records and student drafts remain untouched. Root340/340, combined emulator151/151, lint and both builds pass. All lifecycle mutations were tested only against synthetic emulator data; no live clear/delete/submission was performed.

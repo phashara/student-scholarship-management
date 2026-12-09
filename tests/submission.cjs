@@ -181,3 +181,7 @@ test('PDF preprocessing rejects oversize files before reading them', async () =>
   });
   await assert.rejects(processor.prepareAttachment({ type: 'application/pdf', size: 451 * 1024 }), /450 KB/);
 });
+
+test('server rejects student identifiers that cannot match status lookup or uniqueness records',()=>{
+ for(const studentId of [' 12345678','12345678 ','abcdefgh','1234','1234567890123'])assert.throws(()=>validateServerApplication({...base(),studentId}),/รหัสนิสิต/);
+});

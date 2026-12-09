@@ -23,6 +23,14 @@
         { "fieldPath": "donationId", "order": "ASCENDING" },
         { "fieldPath": "amendedAt", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "scholarship_applications",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "academicYear", "order": "ASCENDING" },
+        { "fieldPath": "studentId", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

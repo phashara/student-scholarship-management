@@ -31,7 +31,7 @@ import { ScoringCriteriaModal } from './components/ScoringCriteriaModal';
 import { StatusTracker } from './components/StatusTracker';
 import { TimelineSection } from './components/TimelineSection';
 import { ApplicationClosedNotice } from './components/ApplicationClosedNotice';
-import { clearAllApplications, loadApplications, loadTimelineConfig } from './data/scholarshipData';
+import { loadApplications, loadTimelineConfig } from './data/scholarshipData';
 import {
   clearAllApplicationsOnline,
   deleteApplicationOnline,
@@ -149,9 +149,9 @@ export default function App() {
     ));
   };
 
-  const handleClearAllApplications = async () => {
-    await clearAllApplicationsOnline();
-    setApplications(loadApplications());
+  const handleClearAllApplications = async (preview: import('./types').ClearApplicationsPreview, confirmation: string) => {
+    await clearAllApplicationsOnline(preview, confirmation);
+    setRefreshVersion(version => version + 1);
   };
 
   const handleUpdateTimelineConfig = async (newConfig: TimelineConfig) => {

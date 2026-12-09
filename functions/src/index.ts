@@ -6,7 +6,7 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { createHash, randomUUID } from 'node:crypto';
 import { defineString } from 'firebase-functions/params';
 import { createRoleService, requireCurrentAdmin, requireBootstrapActor } from './roleClaims.js';
-import { validateApplication } from './validation.js';
+import { createApplicationLifecycleService } from './applicationLifecycle.js';
 import { createApplicationUpdateService } from './applicationUpdates.js';
 import { createTimelineService } from './timeline.js';
 import { createApplicationVisibilityService } from './applicationVisibilityService.js';
@@ -14,24 +14,12 @@ import { createApplicationVisibilityService } from './applicationVisibilityServi
 initializeApp();
 const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
 const db = getFirestore(databaseId);
-const applications = db.collection('scholarship_applications');
 const region = 'asia-southeast1';
 
-const auditLogs = db.collection('audit_logs');
 
 const bootstrapAdminEmails = defineString('BOOTSTRAP_ADMIN_EMAILS', { default: '' });
 function roleService() {
   return createRoleService({ db, auth: getAuth(), bootstrapEmails: () => bootstrapAdminEmails.value(), makeId: randomUUID });
-}
-
-async function writeAuditLog(entry: {
-  action: string;
-  actor: string;
-  actorUid?: string;
-  target?: string;
-  details?: Record<string, unknown>;
-}) {
-  await auditLogs.add({ ...entry, timestamp: Date.now() }).catch(() => {});
 }
 
 async function enforceRateLimit(request: { rawRequest: { ip?: string } }, action: string, limit: number, windowMs: number) {
@@ -60,74 +48,17 @@ export const syncPublicApplication = onDocumentWritten({
 
 export const submitApplication = onCall({ region, maxInstances: 10, invoker: 'public', enforceAppCheck: true }, async (request) => {
   await enforceRateLimit(request, 'submit', 50, 60 * 60 * 1000);
-  const app = request.data?.application;
-  if (!app || typeof app !== 'object' || Array.isArray(app)) throw new HttpsError('invalid-argument', 'ไม่พบข้อมูลใบสมัคร');
-  const clean = app as Record<string, unknown>;
-  validateApplication(clean);
-  const ref = applications.doc(clean.id as string);
-  await db.runTransaction(async (transaction) => {
-    const existing = await transaction.get(ref);
-    if (existing.exists) {
-      const saved = existing.data()!;
-      if (saved.submissionToken !== clean.submissionToken || saved.studentId !== clean.studentId || saved.academicYear !== clean.academicYear) {
-        throw new HttpsError('already-exists', 'เลขใบสมัครนี้มีข้อมูลอื่นอยู่แล้ว กรุณาติดต่อเจ้าหน้าที่ โทร. 055-961911');
-      }
-      return;
-    }
-    transaction.create(ref, clean);
-  });
-  const saved = (await ref.get()).data();
-  if (!saved || saved.submissionToken !== clean.submissionToken) throw new HttpsError('internal', 'ยังยืนยันการบันทึกไม่ได้');
-  await writeAuditLog({ action: 'submit_application', actor: 'public', target: clean.id as string });
-  return { application: saved };
+  return { application: await createApplicationLifecycleService({ db }).submit(request.data) };
 });
 
 export const deleteApplication = onCall({ region, maxInstances: 5, invoker: 'public', enforceAppCheck: true }, async (request) => {
-  await requireCurrentAdmin(getAuth(), request);
-  const id = request.data?.applicationId;
-  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new HttpsError('invalid-argument', 'เลขใบสมัครไม่ถูกต้อง');
-  const expectedStudentId = request.data?.studentId;
-  const ids = [id, id.replace(/^FSS-/, 'APP-')];
-  let ref = applications.doc(ids[0]);
-  let snapshot = await ref.get();
-  if (!snapshot.exists && ids[1] !== ids[0]) {
-    ref = applications.doc(ids[1]);
-    snapshot = await ref.get();
-  }
-  if (!snapshot.exists) throw new HttpsError('not-found', 'ไม่พบใบสมัครในฐานข้อมูล');
-  if (typeof expectedStudentId === 'string' && snapshot.get('studentId') !== expectedStudentId) {
-    throw new HttpsError('failed-precondition', 'รหัสนิสิตไม่ตรงกับใบสมัคร กรุณารีเฟรชแล้วตรวจสอบอีกครั้ง');
-  }
-  await ref.delete();
-  await writeAuditLog({
-    action: 'delete_application',
-    actor: String(request.auth?.token?.email || ''),
-    actorUid: String(request.auth?.uid || ''),
-    target: ref.id,
-    details: { studentId: expectedStudentId },
-  });
-  return { deleted: true };
+  const actor = await requireCurrentAdmin(getAuth(), request);
+  return createApplicationLifecycleService({ db }).delete(actor, request.data);
 });
 
 export const clearApplications = onCall({ region, maxInstances: 1, timeoutSeconds: 540, invoker: 'public', enforceAppCheck: true }, async (request) => {
-  await requireCurrentAdmin(getAuth(), request);
-  let deleted = 0;
-  while (true) {
-    const page = await applications.limit(400).get();
-    if (page.empty) break;
-    const batch = db.batch();
-    page.docs.forEach((snapshot) => batch.delete(snapshot.ref));
-    await batch.commit();
-    deleted += page.size;
-    if (deleted > 10_000) throw new HttpsError('resource-exhausted', 'ลบเกิน 10,000 รายการ กรุณาแบ่งดำเนินการ');
-  }
-  await writeAuditLog({
-    action: 'clear_applications',
-    actor: String(request.auth?.token?.email || ''),
-    actorUid: String(request.auth?.uid || ''),
-    details: { deleted },
-  });
-  return { deleted };
+  const actor = await requireCurrentAdmin(getAuth(), request);
+  return createApplicationLifecycleService({ db }).clear(actor, request.data);
 });
 
 export const getApplicationStatus = onCall({ region, maxInstances: 20, invoker: 'public', enforceAppCheck: true }, async (request) => {

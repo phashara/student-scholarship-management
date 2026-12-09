@@ -77,6 +77,7 @@ export function validateApplication(value: unknown): asserts value is Record<str
     const field = app[key];
     if (field !== undefined && (typeof field !== 'string' || field.length > max)) invalid(`ข้อมูล ${key} ไม่ถูกต้อง`);
   }
+  if (!/^[0-9]{8,12}$/.test(app.studentId as string)) invalid('รหัสนิสิตต้องเป็นตัวเลข 8–12 หลัก');
   if (!/^[0-9]{4,10}$/.test(app.academicYear as string)) invalid('ปีการศึกษาไม่ถูกต้อง');
   if (app.id !== `FSS-${app.academicYear}-${app.submissionToken}` || !/^FSS-[0-9]{4,10}-[0-9a-f-]{36}$/.test(app.id as string)) {
     invalid('เลขที่ใบสมัครไม่ถูกต้อง');

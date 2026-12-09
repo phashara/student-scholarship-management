@@ -211,3 +211,19 @@ export interface PublishedApplication {
   createdAt?: never;
 }
 export type ApplicationListRecord = ScholarshipApplication | PublishedApplication;
+
+export interface ClearApplicationsPreview {
+  operationId: string;
+  academicYear: string;
+  count: number;
+  confirmation: string;
+  expiresAt: number;
+}
+export interface ClearApplicationsResult {
+  operationId: string;
+  academicYear: string;
+  count: number;
+  deleted: number;
+  skipped: number;
+  status: 'running' | 'complete';
+}

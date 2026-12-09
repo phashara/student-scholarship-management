@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const { stripTypeScriptTypes } = require('node:module');
 
 const {requireCurrentAdmin,createRoleService,requireBootstrapActor} = require('../functions/lib/roleClaims.js');
+const {createApplicationLifecycleService}=require('../functions/lib/applicationLifecycle.js');
+const {createTimelineService}=require('../functions/lib/timeline.js');
 const {createApplicationUpdateService} = require('../functions/lib/applicationUpdates.js');
 const {authFixture} = require('./support/roleHarness.cjs');
 function setup(accountPatch = {}, roleStore) {
@@ -25,8 +27,8 @@ function setup(accountPatch = {}, roleStore) {
     .replace(/export\s+(?:\*|\{[^}]*\})\s+from\s+['"][^'"]+['"];?/g, '')
     .replace(/import[\s\S]*?from ['"][^'"]+['"];?/g, '').replace(/export /g, '');
   class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
-  const api = vm.runInNewContext(source + '\n({deleteApplication,clearApplications,updateApplication,backfillPublicApplications,bootstrapFirstAdmin,setAdminClaim,setRoleClaims,getApplicationStatus,publicDirectory:typeof publicDirectory==="undefined"?null:publicDirectory})', {
-    createHash: require('node:crypto').createHash, createApplicationVisibilityService:()=>({lookup:async input=>{visibilityCalls.push(['lookup',input]);return {academicYear:'2569',status:'pending_announcement'}},directory:async input=>{visibilityCalls.push(['directory',input]);return {applications:[],nextCursor:null}},backfill:async(actor,input)=>{visibilityCalls.push(['backfill',input]);return {academicYear:'2569',count:0,requiresConfirmation:true}}}), initializeApp: () => {}, getFirestore: () => db, getAuth: () => fixture.auth, HttpsError, createApplicationUpdateService, requireCurrentAdmin, createRoleService, requireBootstrapActor, defineString: () => ({value:()=> 'operator@nu.ac.th'}), randomUUID:()=> '11111111-1111-4111-8111-111111111111',
+  const api = vm.runInNewContext(source + '\n({saveTimelineConfig,deleteApplication,clearApplications,updateApplication,backfillPublicApplications,bootstrapFirstAdmin,setAdminClaim,setRoleClaims,getApplicationStatus,publicDirectory:typeof publicDirectory==="undefined"?null:publicDirectory})', {
+    createHash: require('node:crypto').createHash, createApplicationVisibilityService:()=>({lookup:async input=>{visibilityCalls.push(['lookup',input]);return {academicYear:'2569',status:'pending_announcement'}},directory:async input=>{visibilityCalls.push(['directory',input]);return {applications:[],nextCursor:null}},backfill:async(actor,input)=>{visibilityCalls.push(['backfill',input]);return {academicYear:'2569',count:0,requiresConfirmation:true}}}), initializeApp: () => {}, getFirestore: () => db, getAuth: () => fixture.auth, HttpsError, createApplicationLifecycleService, createTimelineService, createApplicationUpdateService, requireCurrentAdmin, createRoleService, requireBootstrapActor, defineString: () => ({value:()=> 'operator@nu.ac.th'}), randomUUID:()=> '11111111-1111-4111-8111-111111111111',
     onCall: (options, run) => ({ options, run }), onDocumentWritten: () => ({}),
     validateApplication: () => {}, console,
   });
@@ -34,7 +36,7 @@ function setup(accountPatch = {}, roleStore) {
 }
 const adminAuth = { uid: 'actor', token: { admin: true, email_verified: true, email:'operator@nu.ac.th', auth_time:1700000000 } };
 
-for (const name of ['deleteApplication', 'clearApplications', 'updateApplication', 'backfillPublicApplications']) {
+for (const name of ['saveTimelineConfig','deleteApplication', 'clearApplications', 'updateApplication', 'backfillPublicApplications']) {
   test(name + ' uses App Check on the Firebase callable transport', () => {
     const { api } = setup();
     assert.equal(api[name].options.enforceAppCheck, true);
@@ -65,7 +67,7 @@ test('admin delete rejects malformed IDs before accessing a document', async () 
 for (const name of ['bootstrapFirstAdmin','setAdminClaim','setRoleClaims']) test(name+' requires App Check',()=>{
   const {api}=setup(); assert.equal(api[name].options.enforceAppCheck,true); assert.equal(api[name].options.invoker,'public');
 });
-for (const name of ['deleteApplication','clearApplications','updateApplication','backfillPublicApplications','setAdminClaim','setRoleClaims']) {
+for (const name of ['saveTimelineConfig','deleteApplication','clearApplications','updateApplication','backfillPublicApplications','setAdminClaim','setRoleClaims']) {
   for (const patch of [{disabled:true},{emailVerified:false},{customClaims:{}},{tokensValidAfterTime:'2030-01-01T00:00:00Z'}]) {
     test(name+' rejects stale admin authority '+JSON.stringify(patch)+' before applicant access',async()=>{
       const x=setup(patch);await assert.rejects(x.api[name].run({auth:adminAuth,data:{}}),{code:'permission-denied'});assert.equal(x.accesses(),0);

@@ -13,7 +13,7 @@ import { readPublicationConfig, isDirectoryReleased, type DirectoryStage } from 
 import { buildApplicationUpdate } from '../utils/applicationUpdate';
 import { validateSubmissionSize } from '../utils/applicationSubmission';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest, ApplicationStatusResult, PublishedApplication } from '../types';
+import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest, ApplicationStatusResult, PublishedApplication, ClearApplicationsPreview, ClearApplicationsResult } from '../types';
 import {
   DEFAULT_TIMELINE_CONFIG,
   loadApplications as loadLocalApplications,
@@ -217,11 +217,27 @@ export function subscribeApplications(
 /**
  * Clear all applications via Cloud Function callable
  */
-export async function clearAllApplicationsOnline(): Promise<void> {
-  await httpsCallable(functions, 'clearApplications')({});
-  safeSetApplicationsLocalStorage([]);
-  await clearAppsIndexedDB();
-  localStorage.removeItem('nu_socsci_scholarship_draft_2569');
+export async function previewClearApplicationsOnline(academicYear: string): Promise<ClearApplicationsPreview> {
+  const response = await httpsCallable(functions, 'clearApplications')({mode:'preview',academicYear});
+  const preview = response.data as ClearApplicationsPreview;
+  if (!preview || !/^[0-9a-f-]{36}$/.test(preview.operationId) || preview.academicYear !== academicYear || !Number.isSafeInteger(preview.count) || preview.count < 0 || typeof preview.confirmation !== 'string' || !Number.isFinite(preview.expiresAt)) throw new Error('ยังยืนยันจำนวนใบสมัครจากระบบไม่ได้');
+  return preview;
+}
+
+export async function clearAllApplicationsOnline(preview: ClearApplicationsPreview, confirmation: string): Promise<ClearApplicationsResult> {
+  if (!preview || confirmation !== preview.confirmation) throw new Error('ต้องตรวจสอบปีและพิมพ์ข้อความยืนยันให้ตรงก่อนลบ');
+  for (let attempt=0;attempt<100;attempt++) {
+    const response = await httpsCallable(functions, 'clearApplications')({mode:'confirm',operationId:preview.operationId,confirmation});
+    const result = response.data as ClearApplicationsResult;
+    if (!result || result.operationId !== preview.operationId || result.academicYear !== preview.academicYear || result.count !== preview.count || !Number.isSafeInteger(result.deleted) || !Number.isSafeInteger(result.skipped) || result.deleted < 0 || result.skipped < 0 || result.deleted+result.skipped > preview.count || !['running','complete'].includes(result.status)) throw new Error('ยังยืนยันผลการลบจากระบบไม่ได้ กรุณาลองยืนยันรายการเดิมอีกครั้ง');
+    if (result.status !== 'complete') continue;
+    if (result.deleted+result.skipped !== preview.count) throw new Error('ระบบยังดำเนินการรายการนี้ไม่ครบ กรุณาตรวจสอบอีกครั้ง');
+    const cached = loadLocalApplications();
+    safeSetApplicationsLocalStorage(cached.filter(app=>app.academicYear!==preview.academicYear));
+    await Promise.all(cached.filter(app=>app.academicYear===preview.academicYear).map(app=>deleteAppIndexedDB(app.id))).catch(error=>console.warn('Server clear confirmed; local cache cleanup failed:',error));
+    return result;
+  }
+  throw new Error('รายการลบยังดำเนินการอยู่ กรุณาลองยืนยันรายการเดิมอีกครั้ง');
 }
 
 /**

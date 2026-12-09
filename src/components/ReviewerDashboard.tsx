@@ -47,20 +47,21 @@ import {
 import {
   OFFICIAL_DEPARTMENTS_2569,
   calculateScholarshipScore,
-  clearAllApplications,
   loadTimelineConfig,
 } from '../data/scholarshipData';
 import {
   clearAllApplicationsOnline,
+  previewClearApplicationsOnline,
   deleteApplicationOnline,
   saveApplicationOnline,
   saveTimelineConfigOnline,
 } from '../services/firebaseService';
-import { AttachedDoc, ScholarshipApplication, ScoreBreakdown, TimelineConfig } from '../types';
+import { AttachedDoc, ScholarshipApplication, ScoreBreakdown, TimelineConfig, ClearApplicationsPreview } from '../types';
 import { applicationSaveError, editedReviewerNotes } from '../utils/applicationSaveError';
 import { formatThaiDateTime, parseDateTimestamp } from '../utils/dateUtils';
 import { DocumentViewerModal } from './DocumentViewerModal';
 import { AdminEditApplicantModal } from './AdminEditApplicantModal';
+import { ClearApplicationsModal } from './ClearApplicationsModal';
 import { DeleteApplicantModal } from './DeleteApplicantModal';
 import { ItemizedScoreModal } from './ItemizedScoreModal';
 import { TimelineEditorModal } from './TimelineEditorModal';
@@ -76,7 +77,7 @@ interface ReviewerDashboardProps {
   timelineConfig?: TimelineConfig;
   onUpdateTimelineConfig?: (newConfig: TimelineConfig) => Promise<void>;
   onDeleteApplication?: (appId: string, studentId?: string) => Promise<void> | void;
-  onClearAllApplications?: () => Promise<void> | void;
+  onClearAllApplications?: (preview: ClearApplicationsPreview, confirmation: string) => Promise<void>;
   onNavigateToAnnouncements?: () => void;
 }
 
@@ -527,15 +528,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     setDeleteTargetApp(null);
   };
 
-  const handleConfirmClearAll = async () => {
-    if (onClearAllApplications) {
-      await onClearAllApplications();
-    } else {
-      await clearAllApplicationsOnline();
-      clearAllApplications();
-      onRefresh();
-    }
-    setIsClearAllModalOpen(false);
+  const handleConfirmClearAll = async (preview: ClearApplicationsPreview, confirmation: string) => {
+    if (onClearAllApplications) await onClearAllApplications(preview,confirmation);
+    else { await clearAllApplicationsOnline(preview,confirmation); onRefresh(); }
   };
 
   // Calculate scores for all applications
@@ -1019,10 +1014,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 type="button"
                 onClick={handleClearAllData}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FF3B30]/10 hover:bg-[#FF3B30]/20 text-[#D70015] text-xs font-bold transition-all active:scale-95 cursor-pointer"
-                title="ล้างข้อมูลใบสมัครทั้งหมดเพื่อเริ่มรับสมัครจริง"
+                title="ตรวจนับและล้างใบสมัครเฉพาะปีการศึกษาที่ระบุ"
               >
                 <Trash2 className="w-4 h-4 text-[#D70015]" />
-                <span>ล้างข้อมูล ({applications.length})</span>
+                <span>ล้างใบสมัครตามปี</span>
               </button>
             )}
 
@@ -2425,15 +2420,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         onConfirmDelete={handleConfirmDeleteSingle}
       />
 
-      {/* Clear All Applicants Modal (ตรวจสิทธิ์ผู้ดูแลระบบ) */}
-      <DeleteApplicantModal
-        isOpen={isClearAllModalOpen}
+      {isClearAllModalOpen && <ClearApplicationsModal
+        academicYear={selectedAcademicYear === 'all' ? currentTimelineConfig.academicYear : selectedAcademicYear}
+        onPreview={previewClearApplicationsOnline}
+        onConfirm={handleConfirmClearAll}
         onClose={() => setIsClearAllModalOpen(false)}
-        application={null}
-        isClearAll={true}
-        totalCount={applications.length}
-        onConfirmDelete={handleConfirmClearAll}
-      />
+      />}
 
       {/* Document Viewer Modal for Reviewers */}
       {viewerDocument && (
