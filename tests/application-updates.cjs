@@ -74,3 +74,17 @@ test('expected student identity guards against writing an unrelated alias record
  const x=serviceFixture();await assert.rejects(x.service.update(actor,{...patch({reviewerNotes:'changed'}),expectedStudentId:'99999999'}),{code:'failed-precondition'});
  assert.deepEqual(x.records.get('scholarship_applications/'+id),original());
 });
+
+test('server accepts every current form option without changing scoring constants',()=>{
+ const fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
+ const ts=require('../functions/node_modules/typescript');const file=path.resolve('src/data/scholarshipData.ts');
+ const mod=new Module(file,module);mod.filename=file;mod.require=()=>({});
+ mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,file);
+ const names={department:'OFFICIAL_DEPARTMENTS_2569',studyYear:'STUDY_YEAR_OPTIONS',gpaxRange:'GPAX_RANGE_OPTIONS',fatherStatus:'PERSON_STATUS_OPTIONS',motherStatus:'PERSON_STATUS_OPTIONS',guardianStatus:'PERSON_STATUS_OPTIONS',fatherOccupation:'OCCUPATION_OPTIONS',motherOccupation:'OCCUPATION_OPTIONS',guardianOccupation:'OCCUPATION_OPTIONS',guardianRelation:'GUARDIAN_RELATION_OPTIONS',parentsMaritalStatus:'PARENTS_MARITAL_OPTIONS',familyIllnessStatus:'FAMILY_ILLNESS_OPTIONS',siblingsStudyingCount:'SIBLINGS_STUDYING_OPTIONS',familyYearlyIncome:'INCOME_BRACKET_OPTIONS',monthlyAllowance:'MONTHLY_ALLOWANCE_OPTIONS',studentLoanStatus:'STUDENT_LOAN_OPTIONS',pastScholarshipHistory:'PAST_SCHOLARSHIP_OPTIONS',accommodationType:'ACCOMMODATION_OPTIONS',partTimeWorkHistory:'PART_TIME_WORK_OPTIONS',studentActivityParticipation:'ACTIVITY_PARTICIPATION_OPTIONS',volunteerWorkParticipation:'VOLUNTEER_PARTICIPATION_OPTIONS'};
+ for(const [key,name]of Object.entries(names)){assert.ok(mod.exports[name]?.length,name);for(const value of mod.exports[name])assert.doesNotThrow(()=>parseApplicationUpdate(patch({[key]:value}),original()),key+':'+value)}
+});
+test('effective payload budget rejects growth while allowing a shrinking historical oversized record',()=>{
+ const existing={...original(),legacyBlob:'x'.repeat(850000)};
+ assert.throws(()=>parseApplicationUpdate(patch({reviewerNotes:'longer than original note'}),existing),{code:'invalid-argument'});
+ assert.deepEqual(parseApplicationUpdate(patch({reviewerNotes:'a'}),existing).changes,{reviewerNotes:'a'});
+});

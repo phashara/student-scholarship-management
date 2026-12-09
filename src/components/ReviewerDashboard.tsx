@@ -57,6 +57,7 @@ import {
   saveTimelineConfigOnline,
 } from '../services/firebaseService';
 import { AttachedDoc, ScholarshipApplication, ScoreBreakdown, TimelineConfig } from '../types';
+import { applicationSaveError } from '../utils/applicationSaveError';
 import { formatThaiDateTime, parseDateTimestamp } from '../utils/dateUtils';
 import { DocumentViewerModal } from './DocumentViewerModal';
 import { AdminEditApplicantModal } from './AdminEditApplicantModal';
@@ -64,6 +65,8 @@ import { DeleteApplicantModal } from './DeleteApplicantModal';
 import { ItemizedScoreModal } from './ItemizedScoreModal';
 import { TimelineEditorModal } from './TimelineEditorModal';
 import { LifecyclePhaseControl } from './LifecyclePhaseControl';
+
+const optionalNumber = (value: string): number | undefined => value.trim() ? Number(value) : undefined;
 
 interface ReviewerDashboardProps {
   applications: ScholarshipApplication[];
@@ -105,36 +108,34 @@ const AllocationRow: React.FC<AllocationRowProps> = ({
   onViewFullApplication,
 }) => {
   const [currentStatus, setCurrentStatus] = useState<ScholarshipApplication['status']>(app.status);
-  const [amountStr, setAmountStr] = useState<string>(String(app.awardedAmount || 10000));
+  const [amountStr, setAmountStr] = useState<string>(String(app.awardedAmount ?? (app.status === 'awarded' ? '' : 10000)));
   const [notesStr, setNotesStr] = useState<string>(app.reviewerNotes || '');
   const [rankInput, setRankInput] = useState<string>(app.finalRank !== undefined ? String(app.finalRank) : '');
+  const [rowError, setRowError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     setCurrentStatus(app.status);
-    setAmountStr(String(app.awardedAmount || 10000));
+    setAmountStr(String(app.awardedAmount ?? (app.status === 'awarded' ? '' : 10000)));
     setNotesStr(app.reviewerNotes || '');
     setRankInput(app.finalRank !== undefined ? String(app.finalRank) : '');
   }, [app]);
 
-  const handleApplyPresetAmount = (val: number) => {
-    setAmountStr(String(val));
-    if (currentStatus === 'awarded') {
-      const finalRankVal = rankInput.trim() ? parseInt(rankInput) : undefined;
-      onSave(app, 'awarded', val, notesStr, finalRankVal);
-    }
+  const persistRow = async (status = currentStatus, amount = optionalNumber(amountStr)) => {
+    if (isSaving || isSubmitting) return;
+    setIsSubmitting(true); setRowError('');
+    try { await onSave(app, status, amount, notesStr, optionalNumber(rankInput)); }
+    catch (error) { setRowError(applicationSaveError(error)); }
+    finally { setIsSubmitting(false); }
   };
-
-  const handleSaveRow = () => {
-    const num = parseFloat(amountStr) || 10000;
-    const finalRankVal = rankInput.trim() ? parseInt(rankInput) : undefined;
-    onSave(app, currentStatus, num, notesStr, finalRankVal);
+  const handleApplyPresetAmount = async (value: number) => {
+    setAmountStr(String(value));
+    if (currentStatus === 'awarded') await persistRow('awarded', value);
   };
-
-  const handleQuickStatusClick = (st: ScholarshipApplication['status']) => {
-    setCurrentStatus(st);
-    const num = parseFloat(amountStr) || 10000;
-    const finalRankVal = rankInput.trim() ? parseInt(rankInput) : undefined;
-    onSave(app, st, num, notesStr, finalRankVal);
+  const handleSaveRow = () => persistRow();
+  const handleQuickStatusClick = async (status: ScholarshipApplication['status']) => {
+    setCurrentStatus(status);
+    await persistRow(status);
   };
 
   return (
@@ -147,13 +148,7 @@ const AllocationRow: React.FC<AllocationRowProps> = ({
             min="1"
             value={rankInput}
             onChange={(e) => setRankInput(e.target.value)}
-            onBlur={() => {
-              const val = rankInput.trim() ? parseInt(rankInput) : undefined;
-              if (val !== app.finalRank) {
-                const num = parseFloat(amountStr) || (app.awardedAmount || 10000);
-                onSave(app, currentStatus, num, notesStr, val);
-              }
-            }}
+            onBlur={() => { if (optionalNumber(rankInput) !== app.finalRank) void persistRow(); }}
             placeholder={String(rank)}
             title="พิมพ์อันดับมติคณะกรรมการที่นี่ (เช่น 1, 2, 3...)"
             className={`w-12 px-1.5 py-1 text-center font-mono font-bold text-xs rounded-[10px] border outline-none transition-all ${
@@ -321,7 +316,7 @@ const AllocationRow: React.FC<AllocationRowProps> = ({
           <button
             type="button"
             onClick={handleSaveRow}
-            disabled={isSaving}
+            disabled={isSaving || isSubmitting}
             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-xs ${
               isSavedSuccess
                 ? 'bg-[#34C759] text-white'
@@ -329,7 +324,7 @@ const AllocationRow: React.FC<AllocationRowProps> = ({
             }`}
             title="บันทึกการจัดสรรทุน"
           >
-            {isSaving ? (
+            {isSaving || isSubmitting ? (
               <RotateCcw className="w-3.5 h-3.5 animate-spin" />
             ) : isSavedSuccess ? (
               <>
@@ -353,6 +348,7 @@ const AllocationRow: React.FC<AllocationRowProps> = ({
             <Eye className="w-4 h-4" />
           </button>
         </div>
+        {rowError && <p role="alert" className="mt-2 text-left text-xs text-red-700">{rowError}</p>}
       </td>
     </tr>
   );
@@ -383,6 +379,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [newStatus, setNewStatus] = useState<ScholarshipApplication['status']>('submitted');
   const [newAwardedAmount, setNewAwardedAmount] = useState<string>('10000');
   const [reviewerNotes, setReviewerNotes] = useState<string>('');
+  const [statusSaveError, setStatusSaveError] = useState('');
+  const [isSavingStatus, setIsSavingStatus] = useState(false);
 
   // Allocation Mode States (มาตรฐานสากล: การจัดสรรทุน & คุมงบประมาณ)
   const [budgetPool, setBudgetPool] = useState<number>(() => {
@@ -399,11 +397,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [savingAppId, setSavingAppId] = useState<string | null>(null);
   const [savedSuccessId, setSavedSuccessId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastIsError, setToastIsError] = useState(false);
 
   // Batch Award Modal state
   const [isBatchAwardModalOpen, setIsBatchAwardModalOpen] = useState<boolean>(false);
   const [batchTopCount, setBatchTopCount] = useState<number>(10);
   const [batchAmountPerPerson, setBatchAmountPerPerson] = useState<number>(10000);
+  const [isBatchSaving, setIsBatchSaving] = useState(false);
 
   // Admin full edit modal (แก้ไขข้อมูลในฐานข้อมูล)
   const [editApplicantTarget, setEditApplicantTarget] = useState<ScholarshipApplication | null>(null);
@@ -474,27 +474,16 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     '15 ตุลาคม 2569';
 
   const handleSaveScoreNotes = async (appId: string, notes: string) => {
-    const target = applications.find((a) => a.id === appId);
-    if (!target) return;
-    const updated: ScholarshipApplication = {
-      ...target,
-      reviewerNotes: notes.trim() || undefined,
-      updatedAt: new Date().toLocaleString('th-TH'),
-    };
-    try {
-      await saveApplicationOnline(updated);
-    } catch (err) {
-      console.warn('Could not save score notes online:', err);
-    }
+    const target = applications.find(application => application.id === appId);
+    if (!target) throw new Error('ไม่พบใบสมัครที่ต้องการบันทึก');
+    await saveApplicationOnline({ ...target, reviewerNotes: notes.trim() || undefined }, target);
     onRefresh();
   };
 
   const handleSaveEditedApplicant = async (updatedApp: ScholarshipApplication) => {
-    try {
-      await saveApplicationOnline(updatedApp);
-    } catch (err) {
-      console.warn('Could not save applicant online:', err);
-    }
+    const original = applications.find(application => application.id === updatedApp.id);
+    if (!original) throw new Error('ไม่พบใบสมัครที่ต้องการแก้ไข');
+    await saveApplicationOnline(updatedApp, original);
     onRefresh();
   };
 
@@ -576,27 +565,27 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
   const handleOpenStatusEdit = (app: ScholarshipApplication) => {
     setEditingApp(app);
+    setStatusSaveError('');
     setNewStatus(app.status);
-    setNewAwardedAmount(String(app.awardedAmount || 10000));
+    setNewAwardedAmount(String(app.awardedAmount ?? (app.status === 'awarded' ? '' : 10000)));
     setReviewerNotes(app.reviewerNotes || '');
   };
 
   const handleSaveStatus = async () => {
-    if (!editingApp) return;
+    if (!editingApp || isSavingStatus) return;
+    setIsSavingStatus(true); setStatusSaveError('');
     const updated: ScholarshipApplication = {
       ...editingApp,
       status: newStatus,
-      awardedAmount: newStatus === 'awarded' ? parseFloat(newAwardedAmount) || 10000 : undefined,
+      awardedAmount: newStatus === 'awarded' ? optionalNumber(newAwardedAmount) : undefined,
       reviewerNotes: reviewerNotes.trim() || undefined,
-      updatedAt: new Date().toLocaleString('th-TH'),
     };
     try {
-      await saveApplicationOnline(updated);
-    } catch (err) {
-      console.warn('Could not save status online:', err);
-    }
-    setEditingApp(null);
-    onRefresh();
+      await saveApplicationOnline(updated, editingApp);
+      setEditingApp(null); onRefresh();
+    } catch (error) {
+      setStatusSaveError(applicationSaveError(error));
+    } finally { setIsSavingStatus(false); }
   };
 
   // Clear all data with password confirmation
@@ -747,7 +736,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const totalAwardedAllocatedBudget = useMemo(() => {
     return scopedAppsWithScores
       .filter((x) => x.app.status === 'awarded')
-      .reduce((sum, x) => sum + (Number(x.app.awardedAmount) || 10000), 0);
+      .reduce((sum, x) => sum + (Number(x.app.awardedAmount) || 0), 0);
   }, [scopedAppsWithScores]);
 
   const totalInterviewEligibleCount = useMemo(() => {
@@ -759,8 +748,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const budgetRemaining = budgetPool - totalAwardedAllocatedBudget;
   const budgetUtilizationPercent = Math.min(100, Math.round((totalAwardedAllocatedBudget / (budgetPool || 1)) * 100));
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, isError = false) => {
     setToastMessage(msg);
+    setToastIsError(isError);
     setTimeout(() => setToastMessage(null), 4000);
   };
 
@@ -833,58 +823,41 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     notes?: string,
     finalRank?: number
   ) => {
-    setSavingAppId(targetApp.id);
-    const resolvedAmount = status === 'awarded' ? (amount !== undefined ? amount : (targetApp.awardedAmount || 10000)) : undefined;
+    setSavingAppId(targetApp.id); setSavedSuccessId(null);
+    const resolvedAmount = status === 'awarded' ? amount : undefined;
     const updated: ScholarshipApplication = {
-      ...targetApp,
-      status,
-      awardedAmount: resolvedAmount,
-      reviewerNotes: notes !== undefined ? notes : targetApp.reviewerNotes,
-      finalRank: finalRank !== undefined ? finalRank : targetApp.finalRank,
-      updatedAt: new Date().toLocaleString('th-TH'),
+      ...targetApp, status, awardedAmount: resolvedAmount,
+      reviewerNotes: notes?.trim() || undefined, finalRank,
     };
     try {
-      await saveApplicationOnline(updated);
+      await saveApplicationOnline(updated, targetApp);
       setSavedSuccessId(targetApp.id);
       setTimeout(() => setSavedSuccessId(null), 2500);
-      showToast(
-        status === 'awarded'
-          ? `อนุมัติทุน ฿${(resolvedAmount || 10000).toLocaleString()}${finalRank ? ` (อันดับที่ ${finalRank})` : ''} แก่ ${targetApp.fullName} เรียบร้อยแล้ว (เชื่อมต่อหน้าประกาศผลแล้ว)`
-          : `บันทึกข้อมูลของ ${targetApp.fullName}${finalRank ? ` (อันดับที่ ${finalRank})` : ''} เรียบร้อยแล้ว`
-      );
-    } catch (err) {
-      console.warn('Could not save inline allocation:', err);
-    } finally {
-      setSavingAppId(null);
+      showToast(`บันทึกข้อมูลของ ${targetApp.fullName} เรียบร้อยแล้ว`);
       onRefresh();
-    }
+    } catch (error) {
+      showToast(applicationSaveError(error), true);
+      throw error;
+    } finally { setSavingAppId(null); }
   };
 
   const handleBatchAwardTop = async () => {
-    setIsBatchAwardModalOpen(false);
-    const candidatesToAward = sortedCandidatesForAllocation
-      .map((x) => x.app)
-      .slice(0, batchTopCount);
-
-    if (candidatesToAward.length === 0) return;
-
-    showToast(`กำลังบันทึกอนุมัติทุน Top ${candidatesToAward.length} คน คนละ ฿${batchAmountPerPerson.toLocaleString()}...`);
-
-    for (const cand of candidatesToAward) {
-      const updated: ScholarshipApplication = {
-        ...cand,
-        status: 'awarded',
-        awardedAmount: batchAmountPerPerson,
-        updatedAt: new Date().toLocaleString('th-TH'),
-      };
-      try {
-        await saveApplicationOnline(updated);
-      } catch (err) {
-        console.warn('Batch save error:', err);
+    if (isBatchSaving) return;
+    const candidates = sortedCandidatesForAllocation.map(item => item.app).slice(0, batchTopCount);
+    if (!candidates.length) return;
+    setIsBatchSaving(true);
+    let succeeded = 0, failed = 0;
+    try {
+      for (const candidate of candidates) {
+        try {
+          await saveApplicationOnline({ ...candidate, status: 'awarded', awardedAmount: batchAmountPerPerson }, candidate);
+          succeeded++;
+        } catch { failed++; }
       }
-    }
-    onRefresh();
-    showToast(`อนุมัติทุน Top ${candidatesToAward.length} คนเรียบร้อยแล้ว! ข้อมูลเชื่อมโยงไปหน้าประกาศผลแล้ว`);
+      if (succeeded) onRefresh();
+      if (!failed) setIsBatchAwardModalOpen(false);
+      showToast(`บันทึกสำเร็จ ${succeeded} รายการ ไม่สำเร็จ ${failed} รายการ${failed ? ' กรุณาตรวจสอบแล้วลองรายการที่ไม่สำเร็จอีกครั้ง' : ''}`, failed > 0);
+    } finally { setIsBatchSaving(false); }
   };
 
   const handlePublishOfficialAnnouncement = () => {
@@ -943,7 +916,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           ? 'ไม่อยู่ในกลุ่มคัดเลือก'
           : item.app.status
       }"`,
-      `"${item.app.status === 'awarded' ? (item.app.awardedAmount || 10000) : 0}"`,
+      `"${item.app.status === 'awarded' ? (item.app.awardedAmount ?? 0) : 0}"`,
       `"${(item.app.reviewerNotes || '').replace(/"/g, '""')}"`,
       `"${item.app.phone || ''}"`,
     ]);
@@ -1858,8 +1831,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-20 right-5 z-50 bg-[#1C1C1E] text-white px-4 py-3 rounded-2xl shadow-2xl border border-white/10 flex items-center gap-2.5 animate-bounce">
-          <CheckCircle2 className="w-5 h-5 text-[#34C759] shrink-0" />
+        <div role={toastIsError ? 'alert' : 'status'} className="fixed top-20 right-5 z-50 bg-[#1C1C1E] text-white px-4 py-3 rounded-2xl shadow-2xl border border-white/10 flex items-center gap-2.5 animate-bounce">
+          <>{toastIsError ? <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" /> : <CheckCircle2 className="w-5 h-5 text-[#34C759] shrink-0" />}</>
           <span className="text-xs sm:text-sm font-semibold">{toastMessage}</span>
         </div>
       )}
@@ -2288,6 +2261,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               <button
                 type="button"
                 onClick={handleBatchAwardTop}
+                disabled={isBatchSaving}
                 className="px-5 py-2 rounded-full text-xs font-bold bg-[#34C759] hover:bg-[#2db24f] text-white transition-all active:scale-95 shadow-sm cursor-pointer"
               >
                 ยืนยันอนุมัติ Top {batchTopCount} คน
@@ -2308,6 +2282,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               {editingApp.fullName} (รหัสนิสิต {editingApp.studentId})
             </p>
 
+            {statusSaveError && <p role="alert" className="text-sm text-red-700">{statusSaveError}</p>}
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-[#1C1C1E] mb-1">
@@ -2365,6 +2340,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               <button
                 type="button"
                 onClick={handleSaveStatus}
+                disabled={isSavingStatus}
                 className="px-5 py-2 rounded-full bg-[#007AFF] hover:bg-[#0071EB] text-white text-xs font-semibold shadow-md shadow-[#007AFF]/25 transition-all active:scale-95 cursor-pointer"
               >
                 บันทึกการเปลี่ยนแปลง
