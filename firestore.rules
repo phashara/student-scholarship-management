@@ -3,8 +3,20 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function isAdmin() {
       return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.admin == true;
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('admin', false) == true;
+    }
+
+    function isDonationAdmin() {
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && (request.auth.token.get('donation_admin', false) == true || isAdmin());
+    }
+
+    function isScholarshipAdmin() {
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && (request.auth.token.get('scholarship_admin', false) == true || isAdmin());
     }
 
     // Full applications contain identity, contact, family, financial, and
@@ -27,7 +39,17 @@ service cloud.firestore {
     }
 
     match /system_metadata/{documentId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Auth mutation reservations and their recovery state are server-only.
+    match /role_claim_operations/{operationId} {
+      allow read, write: if false;
+    }
+
+    match /role_claim_targets/{uid} {
+      allow read, write: if false;
     }
 
     match /timeline_configs/{configId} {
