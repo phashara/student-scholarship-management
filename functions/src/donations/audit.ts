@@ -18,7 +18,8 @@ export type DonationAuditEntry = {
     | 'submit_donation'
     | 'read_tax_details'
     | 'amend_donation'
-    | 'change_donation_status'
+    | 'change_workflow_status'
+    | 'release_slip_hash'
     | 'print_intake_form'
     | 'attach_slip';
   target: string;
@@ -34,6 +35,9 @@ export type DonationAuditEntry = {
    * next person to reach for it would put a field value in it.
    */
   purpose?: 'view' | 'print';
+  /** Status names, not donor data: safe in a closed field. */
+  fromStatus?: string;
+  toStatus?: string;
 };
 
 /**
@@ -60,5 +64,7 @@ export function writeDonationAudit(
   if (entry.fieldPath !== undefined) record.fieldPath = entry.fieldPath;
   if (entry.reason !== undefined) record.reason = entry.reason;
   if (entry.purpose !== undefined) record.purpose = entry.purpose;
+  if (entry.fromStatus !== undefined) record.fromStatus = entry.fromStatus;
+  if (entry.toStatus !== undefined) record.toStatus = entry.toStatus;
   tx.create(db.collection('audit_logs').doc(), record);
 }

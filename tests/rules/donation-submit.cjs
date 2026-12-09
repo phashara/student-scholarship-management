@@ -85,7 +85,7 @@ beforeEach(async () => {
     academicYear: '2569',
     initialCarryOverAmount: 0,
     totalConfirmedAmount: 0,
-    confirmedDonationCount: 0,
+    confirmedDonorCount: 0,
     isOpen: true,
   });
 });
@@ -134,7 +134,7 @@ test('new donation starts at submitted, not counted, and adds nothing to the fun
   assert.equal(d.isCountedInFundPool, false);
   const fund = await getFund('f1');
   assert.equal(fund.totalConfirmedAmount, 0);
-  assert.equal(fund.confirmedDonationCount, 0);
+  assert.equal(fund.confirmedDonorCount, 0);
 });
 
 test('createdAt is a server timestamp, not a client value', async () => {

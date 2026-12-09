@@ -1,13 +1,34 @@
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import type { Firestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { createDonationService } from './service.js';
 import { MAX_SLIP_BYTES } from './slip.js';
 
 const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
-const db = getFirestore(databaseId);
 const region = 'asia-southeast1';
-const service = createDonationService({ db });
+
+/**
+ * Lazily resolved, and it has to be.
+ *
+ * functions/src/index.ts re-exports this module, and in ESM a re-export is an
+ * import: it is hoisted, so this file's top level runs BEFORE index.ts calls
+ * initializeApp(). Touching getFirestore() at module scope here therefore
+ * throws "The default Firebase app does not exist" the moment the function is
+ * loaded -- at deploy, not in some edge case. It also made this module
+ * impossible to require from a test, which is how the problem surfaced.
+ */
+let cachedDb: Firestore | undefined;
+function db(): Firestore {
+  if (!cachedDb) cachedDb = getFirestore(databaseId);
+  return cachedDb;
+}
+
+let cachedService: ReturnType<typeof createDonationService> | undefined;
+function service(): ReturnType<typeof createDonationService> {
+  if (!cachedService) cachedService = createDonationService({ db: db() });
+  return cachedService;
+}
 
 /**
  * Same collection and same window semantics as enforceRateLimit in
@@ -22,9 +43,9 @@ async function enforceDonationRateLimit(
   windowMs: number,
 ): Promise<void> {
   const ip = request.rawRequest?.ip || 'unknown';
-  const ref = db.collection('api_rate_limits').doc(`donation_${action}_${ip}`);
+  const ref = db().collection('api_rate_limits').doc(`donation_${action}_${ip}`);
   const now = Date.now();
-  await db.runTransaction(async (tx) => {
+  await db().runTransaction(async (tx) => {
     const current = await tx.get(ref);
     const data = current.data();
     const start = typeof data?.windowStartedAt === 'number' ? data.windowStartedAt : now;
@@ -83,7 +104,7 @@ export const submitDonation = onCall(
     await enforceDonationRateLimit(request, 'submit', 20, 60 * 60 * 1000);
 
     const { bytes, stagingPath } = await resolveSlipBytes(request.data?.slip);
-    const result = await service.submit(
+    const result = await service().submit(
       { uid: request.auth?.uid ?? null, email: request.auth?.token?.email ?? null },
       { donation: request.data?.donation, slipBytes: bytes },
     );
@@ -96,13 +117,13 @@ export const submitDonation = onCall(
         await getStorage()
           .bucket()
           .file(result.slipStoragePath)
-          .save(bytes, { contentType: result.slipContentType, resumable: false });
+          .save(bytes, { contentType: result.slipMimeType, resumable: false });
         if (stagingPath) await getStorage().bucket().file(stagingPath).delete({ ignoreNotFound: true });
       } catch (error) {
         // The donation is recorded and the staff member can still work from the
         // printed form, so this must not fail the donor's submission. It is
         // flagged on the document so the admin list can show it.
-        await db.doc(`donations/${result.donationId}`).set(
+        await db().doc(`donations/${result.donationId}`).set(
           { slipStorageError: String((error as Error)?.message || error), updatedAt: FieldValue.serverTimestamp() },
           { merge: true },
         );
@@ -128,13 +149,40 @@ export const getDonationTaxDetails = onCall(
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'ต้องเข้าสู่ระบบก่อน');
     await enforceDonationRateLimit(request, 'read_tax', 120, 60 * 60 * 1000);
-    return service.getTaxDetails(
+    return service().getTaxDetails(
       {
         uid: request.auth.uid,
         email: typeof request.auth.token?.email === 'string' ? request.auth.token.email : null,
         claims: request.auth.token as unknown as Record<string, unknown>,
       },
       { donationId: request.data?.donationId, purpose: request.data?.purpose },
+    );
+  },
+);
+
+/**
+ * There is deliberately no deleteDonation. A donation that turns out to be
+ * wrong is moved to `rejected`, which reverses its effect on the fund and
+ * leaves the record and its audit trail in place. Hard deletion would destroy
+ * the only evidence of what the faculty told the finance division.
+ */
+export const updateDonationWorkflowStatus = onCall(
+  { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'ต้องเข้าสู่ระบบก่อน');
+    await enforceDonationRateLimit(request, 'status', 300, 60 * 60 * 1000);
+    return service().updateWorkflowStatus(
+      {
+        uid: request.auth.uid,
+        email: typeof request.auth.token?.email === 'string' ? request.auth.token.email : null,
+        claims: request.auth.token as unknown as Record<string, unknown>,
+      },
+      {
+        donationId: request.data?.donationId,
+        toStatus: request.data?.toStatus,
+        internalMemoRef: request.data?.internalMemoRef,
+        staffNotes: request.data?.staffNotes,
+      },
     );
   },
 );

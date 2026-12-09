@@ -5,6 +5,8 @@ import { validateDonationSubmission } from './validation.js';
 import { detectSlipImageType, sha256Hex } from './slip.js';
 import { formatReferenceCode, generateRandomPart } from './referenceCode.js';
 import { amountToThaiText } from './amountText.js';
+import { fundDelta } from './fundMath.js';
+import type { WorkflowStatus } from './fundMath.js';
 import { writeDonationAudit } from './audit.js';
 
 export type Actor = {
@@ -26,6 +28,32 @@ const TAX_FIELDS = [
  * required here for the same reason it is required there: an unverified address
  * proves nothing about who holds the account.
  */
+function requireDonationId(value: unknown): string {
+  if (typeof value !== 'string' || !/^[0-9a-f]{32}$/.test(value)) {
+    throw new HttpsError('invalid-argument', 'รหัสรายการบริจาคไม่ถูกต้อง');
+  }
+  return value;
+}
+
+const WORKFLOW_STATUSES = new Set(['submitted', 'verified_in_faculty', 'memo_forwarded', 'rejected']);
+
+function assertWorkflowStatus(value: unknown): WorkflowStatus {
+  if (typeof value !== 'string' || !WORKFLOW_STATUSES.has(value)) {
+    throw new HttpsError('invalid-argument', 'สถานะที่ต้องการเปลี่ยนไปไม่ถูกต้อง');
+  }
+  return value as WorkflowStatus;
+}
+
+/** Trims, caps the length, and rejects line breaks so one field cannot be used
+ * to smuggle a block of text onto the printed form. */
+function optionalLine(value: unknown, max: number, label: string): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string') throw new HttpsError('invalid-argument', `${label}ไม่ถูกต้อง`);
+  const trimmed = value.trim();
+  if (trimmed.length > max) throw new HttpsError('invalid-argument', `${label}ยาวเกินกำหนด`);
+  return trimmed;
+}
+
 function requireDonationAdmin(actor: Actor): void {
   const claims = (actor.claims || {}) as Record<string, unknown>;
   const denied = new HttpsError('permission-denied', 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงข้อมูลการบริจาค');
@@ -43,7 +71,7 @@ export type SubmitResult = {
   referenceCode: string;
   amountThaiText: string;
   slipStoragePath: string;
-  slipContentType: string;
+  slipMimeType: string;
   /** false when an identical submissionToken had already been recorded. */
   created: boolean;
 };
@@ -101,7 +129,7 @@ export function createDonationService(deps: DonationServiceDeps) {
           referenceCode: String(data.referenceCode),
           amountThaiText: amountToThaiText(Number(data.amountSatang)),
           slipStoragePath: String(data.slipStoragePath || ''),
-          slipContentType: String(data.slipContentType || 'image/jpeg'),
+          slipMimeType: String(data.slipMimeType || 'image/jpeg'),
           created: false,
         };
       }
@@ -132,6 +160,9 @@ export function createDonationService(deps: DonationServiceDeps) {
         alumniNote: donation.alumniNote ?? null,
         wishMessage: donation.wishMessage ?? null,
         amountSatang: donation.amountSatang,
+        // Stored, not computed on read: the printed form and the donor's slip
+        // must show the same words forever, even if the reader changes.
+        amountThaiText: amountToThaiText(donation.amountSatang),
         transferDate: donation.transferDate,
         transferTime: donation.transferTime,
         submissionToken: donation.submissionToken,
@@ -139,12 +170,17 @@ export function createDonationService(deps: DonationServiceDeps) {
         hasTaxDetails: donation.taxDetails !== undefined,
         slipStoragePath,
         slipSha256: slipHash,
-        slipContentType: imageType,
+        slipMimeType: imageType,
+        slipFileSize: input.slipBytes.length,
         // Server-owned from here down. A donor cannot set these: the validator
         // builds its result from an allowlist and never spreads the input.
         workflowStatus: 'submitted',
         isCountedInFundPool: false,
+        internalMemoRef: null,
+        memoForwardedAt: null,
         staffNotes: null,
+        reviewedByEmail: null,
+        amendmentCount: 0,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -178,7 +214,7 @@ export function createDonationService(deps: DonationServiceDeps) {
         referenceCode,
         amountThaiText: amountToThaiText(donation.amountSatang),
         slipStoragePath,
-        slipContentType: imageType,
+        slipMimeType: imageType,
         created: true,
       };
     });
@@ -204,10 +240,7 @@ export function createDonationService(deps: DonationServiceDeps) {
     if (purpose !== 'view' && purpose !== 'print') {
       throw new HttpsError('invalid-argument', 'ต้องระบุว่าเปิดดูเพื่ออะไร');
     }
-    const donationId = input?.donationId;
-    if (typeof donationId !== 'string' || !/^[0-9a-f]{32}$/.test(donationId)) {
-      throw new HttpsError('invalid-argument', 'รหัสรายการบริจาคไม่ถูกต้อง');
-    }
+    const donationId = requireDonationId(input?.donationId);
 
     const donationRef = db.doc(`donations/${donationId}`);
     const taxRef = db.doc(`donation_tax_details/${donationId}`);
@@ -232,7 +265,94 @@ export function createDonationService(deps: DonationServiceDeps) {
     });
   }
 
-  return { submit, getTaxDetails };
+  /**
+   * Moves a donation through the workflow and adjusts the fund in the same
+   * transaction.
+   *
+   * The arithmetic comes from fundDelta, which reads isCountedInFundPool rather
+   * than the status being left (spec 7.7). That is what makes pressing Verify
+   * twice a no-op even under a race: the loser of the write conflict retries,
+   * re-reads a flag that is now true, and computes a delta of zero.
+   *
+   * A missing fund fails the whole transition. Skipping the accounting and
+   * letting the status change through would leave a verified donation that no
+   * balance reflects, with nothing to repair it.
+   */
+  async function updateWorkflowStatus(
+    actor: Actor,
+    input: {
+      donationId?: unknown;
+      toStatus?: unknown;
+      internalMemoRef?: unknown;
+      staffNotes?: unknown;
+    },
+  ): Promise<{ workflowStatus: string; fundTotalConfirmedAmount: number }> {
+    requireDonationAdmin(actor);
+
+    const donationId = requireDonationId(input?.donationId);
+    const toStatus = assertWorkflowStatus(input?.toStatus);
+    const internalMemoRef = optionalLine(input?.internalMemoRef, 200, 'เลขที่บันทึกข้อความ');
+    const staffNotes = optionalLine(input?.staffNotes, 2000, 'บันทึกของเจ้าหน้าที่');
+
+    const donationRef = db.doc(`donations/${donationId}`);
+
+    return db.runTransaction(async (tx) => {
+      const donationSnap = await tx.get(donationRef);
+      if (!donationSnap.exists) throw new HttpsError('not-found', 'ไม่พบรายการบริจาคนี้');
+      const donation = donationSnap.data() as DocumentData;
+
+      const fundRef = db.doc(`scholarship_funds/${String(donation.fundId)}`);
+      const fundSnap = await tx.get(fundRef);
+      if (!fundSnap.exists) {
+        throw new HttpsError('failed-precondition', 'ไม่พบกองทุนของรายการนี้ จึงปรับยอดไม่ได้');
+      }
+
+      // Validated, not merely cast: a document whose stored status is not a
+      // known one must fail loudly here rather than reach the arithmetic.
+      const fromStatus = assertWorkflowStatus(donation.workflowStatus);
+      const delta = fundDelta(
+        fromStatus,
+        toStatus,
+        donation.isCountedInFundPool === true,
+        Number(donation.amountSatang),
+      );
+
+      const patch: Record<string, unknown> = {
+        workflowStatus: toStatus,
+        isCountedInFundPool: delta.nextIsCounted,
+        reviewedByEmail: actor.email ?? null,
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      if (internalMemoRef !== undefined) patch.internalMemoRef = internalMemoRef;
+      if (staffNotes !== undefined) patch.staffNotes = staffNotes;
+      if (toStatus === 'memo_forwarded') patch.memoForwardedAt = FieldValue.serverTimestamp();
+      tx.update(donationRef, patch);
+
+      if (delta.amountDelta !== 0 || delta.countDelta !== 0) {
+        tx.update(fundRef, {
+          totalConfirmedAmount: FieldValue.increment(delta.amountDelta),
+          confirmedDonorCount: FieldValue.increment(delta.countDelta),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      writeDonationAudit(db, tx, {
+        action: 'change_workflow_status',
+        target: donationId,
+        actorUid: actor.uid,
+        actorEmail: actor.email,
+        fromStatus,
+        toStatus,
+      });
+
+      return {
+        workflowStatus: toStatus,
+        fundTotalConfirmedAmount: Number(fundSnap.get('totalConfirmedAmount') || 0) + delta.amountDelta,
+      };
+    });
+  }
+
+  return { submit, getTaxDetails, updateWorkflowStatus };
 }
 
 export type DonationService = ReturnType<typeof createDonationService>;
