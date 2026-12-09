@@ -20,3 +20,6 @@ test('invalid phase and mismatched active academic year cannot expose cached pub
 test('even verified admins cannot forge publication projections through direct client writes',async()=>{
  const db=client({admin:true,email_verified:true});for(const path of ['public_applications/private-token','published_applications_v1/2569/interview/opaque','published_applications_v1/2569/awards/opaque']){await assertFails(setDoc(doc(db,path),{fullName:'Forged'}));await assertFails(deleteDoc(doc(db,path)))}
 });
+test('verified admins must use audited callables for private applications, timeline and metadata writes',async()=>{
+ const db=client({admin:true,email_verified:true});for(const path of ['scholarship_applications/synthetic','timeline_configs/nu_socsci_2569','system_metadata/synthetic','audit_logs/synthetic']){await assertFails(setDoc(doc(db,path),{academicYear:'2569'}));await assertFails(deleteDoc(doc(db,path)))}
+});

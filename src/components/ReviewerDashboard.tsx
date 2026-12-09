@@ -74,7 +74,7 @@ interface ReviewerDashboardProps {
   onViewApplication: (app: ScholarshipApplication) => void;
   onOpenScoringModal?: () => void;
   timelineConfig?: TimelineConfig;
-  onUpdateTimelineConfig?: (newConfig: TimelineConfig) => void;
+  onUpdateTimelineConfig?: (newConfig: TimelineConfig) => Promise<void>;
   onDeleteApplication?: (appId: string, studentId?: string) => Promise<void> | void;
   onClearAllApplications?: () => Promise<void> | void;
   onNavigateToAnnouncements?: () => void;
@@ -510,13 +510,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     onRefresh();
   };
 
-  const handleUpdateTimelineConfigInternal = (newCfg: TimelineConfig) => {
-    if (onUpdateTimelineConfig) {
-      onUpdateTimelineConfig(newCfg);
-    } else {
-      saveTimelineConfigOnline(newCfg);
-    }
-    setTimelineConfig(newCfg);
+  const handleUpdateTimelineConfigInternal = async (newCfg: TimelineConfig) => {
+    if (onUpdateTimelineConfig) await onUpdateTimelineConfig(newCfg);
+    else setTimelineConfig(await saveTimelineConfigOnline(newCfg));
   };
 
   const handleConfirmDeleteSingle = async () => {
@@ -2401,15 +2397,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       {isTimelineEditorOpen && (
         <TimelineEditorModal
           initialConfig={currentTimelineConfig}
-          onSave={(newCfg) => {
-            if (onUpdateTimelineConfig) {
-              onUpdateTimelineConfig(newCfg);
-            } else {
-              saveTimelineConfigOnline(newCfg);
-            }
-            setTimelineConfig(newCfg);
-            setIsTimelineEditorOpen(false);
-          }}
+          onSave={handleUpdateTimelineConfigInternal}
           onClose={() => setIsTimelineEditorOpen(false)}
         />
       )}

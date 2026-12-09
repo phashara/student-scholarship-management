@@ -8,6 +8,7 @@ import { defineString } from 'firebase-functions/params';
 import { createRoleService, requireCurrentAdmin, requireBootstrapActor } from './roleClaims.js';
 import { validateApplication } from './validation.js';
 import { createApplicationUpdateService } from './applicationUpdates.js';
+import { createTimelineService } from './timeline.js';
 import { createApplicationVisibilityService } from './applicationVisibilityService.js';
 
 initializeApp();
@@ -160,6 +161,11 @@ export const setAdminClaim = onCall({ region, maxInstances: 1, concurrency: 1, t
   const data = request.data ?? {};
   const result = await roleService().setLegacyAdmin(actor, { email: data.email, admin: data.admin, operationId: data.operationId });
   return { ...result, admin: result.changes.admin === true };
+});
+
+export const saveTimelineConfig = onCall({ region, maxInstances: 5, invoker: 'public', enforceAppCheck: true }, async (request) => {
+  const actor = await requireCurrentAdmin(getAuth(), request);
+  return { config: await createTimelineService({ db }).save(actor, request.data) };
 });
 
 export const updateApplication = onCall({ region, maxInstances: 5, invoker: 'public', enforceAppCheck: true }, async (request) => {

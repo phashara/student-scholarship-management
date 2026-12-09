@@ -1,4 +1,5 @@
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { writeScholarshipAudit } from './scholarshipAudit.js';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { isDeepStrictEqual } from 'node:util';
 import { EDITABLE_APPLICATION_FIELDS, CLEARABLE_APPLICATION_FIELDS } from './applicationFields.js';
@@ -202,7 +203,7 @@ export function createApplicationUpdateService({ db, now }: { db: Firestore; now
         for (const key of parsed.clearFields) { write[key] = FieldValue.delete(); delete application[key]; }
         validatePayloadSize(application, existing);
         transaction.update(ref, write);
-        transaction.create(audit, { action: 'update_application', actor: actor.email, actorUid: actor.uid, target: ref.id, details: { updatedFields: Object.keys(parsed.changes), clearedFields: parsed.clearFields }, timestamp: FieldValue.serverTimestamp() });
+        writeScholarshipAudit(transaction, audit, actor, { action: 'update_application', target: ref.id, details: { updatedFields: Object.keys(parsed.changes), clearedFields: parsed.clearFields } });
         return { ...application, id: application.id ?? ref.id };
       });
     },

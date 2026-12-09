@@ -624,99 +624,15 @@ export const DEFAULT_TIMELINE_CONFIG: TimelineConfig = {
 export const TIMELINE_STORAGE_KEY = 'nu_socsci_scholarship_timeline_config_2569';
 
 export function normalizeTimelineConfig(config?: TimelineConfig | null): TimelineConfig {
-  if (!config) return DEFAULT_TIMELINE_CONFIG;
-
-  const rawSteps = Array.isArray(config.steps) && config.steps.length > 0
-    ? config.steps
-    : DEFAULT_TIMELINE_CONFIG.steps;
-
-  const steps = rawSteps.map((st) => {
-    if (!st) return st;
-
-    // Fix Step 1 (รับสมัคร)
-    if (st.id === 'step-1' || (typeof st.title === 'string' && st.title.includes('กรอกใบสมัคร'))) {
-      return {
-        ...st,
-        dateStr: 'ตั้งแต่บัดนี้ – 15 กันยายน 2569',
-        title: 'กรอกใบสมัครขอรับทุนการศึกษาออนไลน์ (Module 0-8)',
-      };
-    }
-
-    // Fix Step 2 (ประกาศรายชื่อผู้มีสิทธิ์สัมภาษณ์: 18 กันยายน 2569, ล้างวันที่ 28 ที่อาจค้างในเครื่องอื่น)
-    if (st.id === 'step-2' || (typeof st.title === 'string' && st.title.includes('ประกาศรายชื่อ'))) {
-      let updatedDate = typeof st.dateStr === 'string' ? st.dateStr : '';
-      if (updatedDate.includes('28') || !updatedDate) {
-        updatedDate = '18 กันยายน 2569';
-      }
-      return {
-        ...st,
-        dateStr: updatedDate,
-        title: 'ประกาศรายชื่อนิสิตผู้มีสิทธิเข้าสัมภาษณ์ทุน',
-        subtitle: 'ตรวจสอบรายชื่อผ่านระบบนี้ และทางเพจเฟซบุ๊ก "งานกิจการนิสิต คณะสังคมศาสตร์ ม.นเรศวร"',
-      };
-    }
-
-    // Fix Step 3 (สัมภาษณ์: 15 ตุลาคม 2569 ห้องประชุมราชพฤกษ์ 1)
-    if (st.id === 'step-3' || (typeof st.title === 'string' && st.title.includes('สัมภาษณ์'))) {
-      let updatedDate = typeof st.dateStr === 'string' ? st.dateStr : '';
-      if (updatedDate.includes('23 กันยายน') || updatedDate.includes('28') || !updatedDate) {
-        updatedDate = '15 ตุลาคม 2569 เวลา 17.00 น. เป็นต้นไป';
-      }
-      let updatedLocation = typeof st.location === 'string' ? st.location : '';
-      if (updatedLocation.includes('ราชพฤกษ์ 3') || !updatedLocation) {
-        updatedLocation = 'ห้องประชุมราชพฤกษ์ 1 อาคารคณะสังคมศาสตร์';
-      }
-      let updatedSub = typeof st.subtitle === 'string' ? st.subtitle : '';
-      if (updatedSub.includes('ราชพฤกษ์ 3')) {
-        updatedSub = updatedSub.replace(/ราชพฤกษ์ 3/g, 'ราชพฤกษ์ 1');
-      }
-      return {
-        ...st,
-        dateStr: updatedDate,
-        location: updatedLocation,
-        subtitle: updatedSub,
-      };
-    }
-
-    // Fix Step 5 (พิธีมอบทุนการศึกษา ในงานวันคล้ายวันสถาปนาคณะสังคมศาสตร์)
-    if (st.id === 'step-5' || (typeof st.title === 'string' && (st.title.includes('สถาปนา') || st.title.includes('มอบทุน')))) {
-      return {
-        ...st,
-        dateStr: 'วันศุกร์ที่ 6 พฤศจิกายน 2569 (เวลา 08.30 - 12.00 น.)',
-        location: 'โถงชั้น 1 อาคารคณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร',
-        subtitle: 'ณ โถงชั้น 1 อาคารคณะสังคมศาสตร์ นิสิตรับมอบทุนและส่งเอกสารเบิกจ่ายเงินเข้าบัญชี (เอกสารที่ต้องเตรียม: สำเนาบัตรประชาชน 1 ฉบับ, สำเนาหน้าบัญชีธนาคาร 1 ฉบับ)',
-        title: 'พิธีมอบทุนการศึกษา ในงานวันคล้ายวันสถาปนาคณะสังคมศาสตร์',
-      };
-    }
-
-    // General fallback for any remaining 28 กันยายน
-    if (typeof st.dateStr === 'string' && st.dateStr.includes('28 กันยายน')) {
-      return {
-        ...st,
-        dateStr: st.dateStr.replace(/28 กันยายน/g, '18 กันยายน'),
-      };
-    }
-
-    return st;
-  });
-
-  const criticalNotice = {
-    ...DEFAULT_TIMELINE_CONFIG.criticalNotice,
-    ...(config.criticalNotice || {}),
-  };
-  if (criticalNotice.interviewDate?.includes('23 กันยายน') || criticalNotice.interviewDate?.includes('28')) {
-    criticalNotice.interviewDate = '15 ตุลาคม 2569 เวลา 17.00 น. เป็นต้นไป';
-  }
-  if (criticalNotice.interviewLocation?.includes('ราชพฤกษ์ 3')) {
-    criticalNotice.interviewLocation = 'ห้องประชุมราชพฤกษ์ 1 อาคารคณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร';
-  }
-
+  if (!config) return structuredClone(DEFAULT_TIMELINE_CONFIG);
   return {
     ...DEFAULT_TIMELINE_CONFIG,
     ...config,
-    version: DEFAULT_TIMELINE_CONFIG.version,
-    steps,
-    criticalNotice,
+    systemPhase: config.systemPhase ?? 'closed_screening',
+    steps: Array.isArray(config.steps) ? config.steps : DEFAULT_TIMELINE_CONFIG.steps,
+    qualifications: Array.isArray(config.qualifications) ? config.qualifications : DEFAULT_TIMELINE_CONFIG.qualifications,
+    requiredDocuments: Array.isArray(config.requiredDocuments) ? config.requiredDocuments : DEFAULT_TIMELINE_CONFIG.requiredDocuments,
+    criticalNotice: {...DEFAULT_TIMELINE_CONFIG.criticalNotice,...config.criticalNotice},
   };
 }
 

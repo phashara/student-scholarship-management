@@ -6,7 +6,6 @@ import {
   collection,
   doc,
   onSnapshot,
-  setDoc,
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { decodePublishedRow } from '../utils/publicationView';
@@ -334,14 +333,10 @@ export function subscribeTimelineConfig(
 /**
  * Save timeline configuration to Firestore and LocalStorage
  */
-export async function saveTimelineConfigOnline(config: TimelineConfig): Promise<void> {
-  const normalized = normalizeTimelineConfig(config);
-  const docRef = doc(db, TIMELINE_COLLECTION, TIMELINE_DOC_ID);
-  const updated: TimelineConfig = {
-    ...normalized,
-    lastUpdatedAt: new Date().toLocaleString('th-TH'),
-    lastUpdatedBy: config.lastUpdatedBy || 'ผู้ดูแลระบบ (Admin)',
-  };
-  await setDoc(docRef, sanitizeForFirestore(updated), { merge: true });
-  saveLocalTimelineConfig(normalized);
+export async function saveTimelineConfigOnline(config: TimelineConfig): Promise<TimelineConfig> {
+  const response = await httpsCallable(functions, 'saveTimelineConfig')({ config: sanitizeForFirestore(config), ...(config.version === undefined ? {} : {expectedVersion: config.version}) });
+  const saved = (response.data as {config?: TimelineConfig})?.config;
+  if (!saved || typeof saved.version !== 'string' || typeof saved.lastUpdatedAt !== 'string') throw new Error('ยังยืนยันการบันทึกกำหนดการไม่ได้');
+  saveLocalTimelineConfig(saved);
+  return saved;
 }

@@ -34,3 +34,7 @@ Remaining work is tracked in docs/superpowers/plans/2026-12-09-phase0-completion
 ## Published recipient visibility check
 
 User clarified that published recipient names must remain visible. Read-only live count audit2026-12-09T08:43:09Z confirms config academicYear2569/systemPhaseawarded,19 awarded records in scholarship_applications and19 in legacy public_applications. The C3 migration must preserve those19 published recipient names; only pre-release outcomes and private fields are withheld. No live applications were modified, and no names/IDs were printed in the audit.
+
+## Audited timeline implementation
+
+Timeline saves now use the guarded/AppCheck callable and a single transaction for config+server-time audit; nested steps/string arrays are validated, stale versions fail, customized dates survive reads, and changing year closes the new round before a separate opening/publication action. Editors await acknowledgement and retain failed drafts. Root329/329, focused namedDB8/8, lint and both builds pass. No live timeline or application writes were performed. Submission/delete/clear lifecycle work and full reviewed rollout remain pending.

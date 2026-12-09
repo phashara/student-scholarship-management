@@ -155,8 +155,8 @@ export default function App() {
   };
 
   const handleUpdateTimelineConfig = async (newConfig: TimelineConfig) => {
-    setTimelineConfig(newConfig);
-    await saveTimelineConfigOnline(newConfig);
+    const saved = await saveTimelineConfigOnline(newConfig);
+    setTimelineConfig(saved);
   };
 
   const handleApplicationSubmitted = (newApp: ScholarshipApplication) => {

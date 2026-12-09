@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import {
   loadTimelineConfig,
-  saveTimelineConfig,
 } from '../data/scholarshipData';
 import { saveTimelineConfigOnline } from '../services/firebaseService';
 import { TimelineConfig } from '../types';
@@ -31,7 +30,7 @@ import { TimelineEditorModal } from './TimelineEditorModal';
 interface TimelineSectionProps {
   onStartApplication: () => void;
   timelineConfig?: TimelineConfig;
-  onUpdateConfig?: (newConfig: TimelineConfig) => void;
+  onUpdateConfig?: (newConfig: TimelineConfig) => Promise<void>;
   isAdminLoggedIn?: boolean;
 }
 
@@ -52,18 +51,11 @@ export const TimelineSection: React.FC<TimelineSectionProps> = ({
     }
   }, [propConfig]);
 
-  const handleSaveConfig = (newConfig: TimelineConfig) => {
-    setLocalConfig(newConfig);
-    if (onUpdateConfig) {
-      onUpdateConfig(newConfig);
-    } else {
-      saveTimelineConfig(newConfig);
-      saveTimelineConfigOnline(newConfig);
-    }
+  const handleSaveConfig = async (newConfig: TimelineConfig) => {
+    if (onUpdateConfig) await onUpdateConfig(newConfig);
+    else setLocalConfig(await saveTimelineConfigOnline(newConfig));
     setToastMessage('บันทึกกำหนดการและเงื่อนไขการรับสมัครเรียบร้อยแล้ว');
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 4000);
+    setTimeout(() => setToastMessage(null), 4000);
   };
 
   const getIconBadge = (name: string) => {
