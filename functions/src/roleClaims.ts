@@ -131,3 +131,23 @@ export function createRoleService({ db, auth, bootstrapEmails, makeId }: Depende
     },
   };
 }
+
+export async function requireCurrentAdmin(
+  auth: Auth,
+  request: { auth?: { uid: string; token: Record<string, unknown> } | null },
+): Promise<RoleActor> {
+  const session = request.auth;
+  const deny = () => new HttpsError('permission-denied', 'บัญชีนี้ไม่มีสิทธิ์ผู้ดูแลระบบหรือเซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+  if (!session?.uid || session.token.admin !== true || session.token.email_verified !== true ||
+      typeof session.token.auth_time !== 'number' || !Number.isFinite(session.token.auth_time) || session.token.auth_time <= 0) throw deny();
+  let user: UserRecord;
+  try { user = await auth.getUser(session.uid); }
+  catch (error) {
+    if ((error as {code?: string}).code === 'auth/user-not-found') throw deny();
+    throw new HttpsError('unavailable', 'ยังตรวจสอบสิทธิ์ผู้ดูแลไม่ได้ กรุณาลองใหม่');
+  }
+  const validAfter = Date.parse(user.tokensValidAfterTime ?? '');
+  if (user.disabled || !user.emailVerified || !user.email || user.customClaims?.admin !== true ||
+      !Number.isFinite(validAfter) || session.token.auth_time * 1000 < validAfter) throw deny();
+  return { uid: user.uid, email: user.email };
+}

@@ -91,3 +91,19 @@ test('invalid generic and legacy requests are rejected before mutations',async()
   await assert.rejects(x.service.setLegacyAdmin(actor,{email:'target@nu.ac.th',admin:'false'}),{code:'invalid-argument'});
   assert.equal(x.records.size,0);
 });
+
+const {requireCurrentAdmin} = require('../functions/lib/roleClaims.js');
+const adminRequest = {auth:{uid:'actor',token:{admin:true,email_verified:true,email:'operator@nu.ac.th',auth_time:1700000000}}};
+test('current admin guard accepts only a live verified admin session',async()=>{
+  const x=setup();assert.deepEqual(await requireCurrentAdmin(x.auth,adminRequest),actor);
+  for (const token of [{donation_admin:true,email_verified:true},{scholarship_admin:true,email_verified:true},{admin:true,email_verified:true},{...adminRequest.auth.token,auth_time:NaN}]) {
+    await assert.rejects(requireCurrentAdmin(x.auth,{auth:{uid:'actor',token}}),{code:'permission-denied'});
+  }
+  x.users.delete('actor');await assert.rejects(requireCurrentAdmin(x.auth,adminRequest),{code:'permission-denied'});
+});
+test('revocation timestamps compare seconds and milliseconds consistently',async()=>{
+  const x=setup();x.users.get('actor').tokensValidAfterTime='2026-12-09T00:00:00Z';
+  await assert.rejects(requireCurrentAdmin(x.auth,adminRequest),{code:'permission-denied'});
+  const authTime=Date.parse('2026-12-09T00:00:00Z')/1000;
+  assert.deepEqual(await requireCurrentAdmin(x.auth,{auth:{...adminRequest.auth,token:{...adminRequest.auth.token,auth_time:authTime}}}),actor);
+});

@@ -3,7 +3,9 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { defineString } from 'firebase-functions/params';
+import { createRoleService, requireCurrentAdmin } from './roleClaims.js';
 import { validateApplication } from './validation.js';
 
 initializeApp();
@@ -17,11 +19,9 @@ const allowedStatuses = new Set(['submitted', 'eligible_for_interview', 'intervi
 
 const auditLogs = db.collection('audit_logs');
 
-function requireAdmin(request: { auth?: { token: Record<string, unknown> } | null }) {
-  const token = request.auth?.token;
-  if (!token || token.admin !== true || token.email_verified !== true) {
-    throw new HttpsError('permission-denied', 'บัญชีนี้ไม่มีสิทธิ์ผู้ดูแลระบบ');
-  }
+const bootstrapAdminEmails = defineString('BOOTSTRAP_ADMIN_EMAILS', { default: '' });
+function roleService() {
+  return createRoleService({ db, auth: getAuth(), bootstrapEmails: () => bootstrapAdminEmails.value(), makeId: randomUUID });
 }
 
 async function writeAuditLog(entry: {
@@ -103,7 +103,7 @@ export const submitApplication = onCall({ region, maxInstances: 10, invoker: 'pu
 });
 
 export const deleteApplication = onCall({ region, maxInstances: 5, invoker: 'public', enforceAppCheck: true }, async (request) => {
-  requireAdmin(request);
+  await requireCurrentAdmin(getAuth(), request);
   const id = request.data?.applicationId;
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new HttpsError('invalid-argument', 'เลขใบสมัครไม่ถูกต้อง');
   const expectedStudentId = request.data?.studentId;
@@ -130,7 +130,7 @@ export const deleteApplication = onCall({ region, maxInstances: 5, invoker: 'pub
 });
 
 export const clearApplications = onCall({ region, maxInstances: 1, timeoutSeconds: 540, invoker: 'public', enforceAppCheck: true }, async (request) => {
-  requireAdmin(request);
+  await requireCurrentAdmin(getAuth(), request);
   let deleted = 0;
   while (true) {
     const page = await applications.limit(400).get();
@@ -172,55 +172,30 @@ export const getApplicationStatus = onCall({ region, maxInstances: 20, invoker: 
   } };
 });
 
-export const bootstrapFirstAdmin = onCall({ region, maxInstances: 1 }, async (request) => {
+export const bootstrapFirstAdmin = onCall({ region, maxInstances: 1, concurrency: 1, timeoutSeconds: 60, invoker: 'public', enforceAppCheck: true }, async (request) => {
   const token = request.auth?.token;
-  if (!token || token.email_verified !== true) {
-    throw new HttpsError('unauthenticated', 'กรุณาเข้าสู่ระบบก่อน');
+  if (!request.auth || token?.email_verified !== true || typeof token.email !== 'string') {
+    throw new HttpsError('unauthenticated', 'กรุณาเข้าสู่ระบบด้วยบัญชีที่ยืนยันอีเมลแล้ว');
   }
-  const marker = metadata.doc('admin_bootstrapped');
-  const existing = await marker.get();
-  if (existing.exists) {
-    throw new HttpsError('already-exists', 'ระบบมีผู้ดูแลแล้ว ไม่สามารถ bootstrap ซ้ำได้');
-  }
-  const uid = request.auth!.uid;
-  await getAuth().setCustomUserClaims(uid, { admin: true });
-  await marker.set({ bootstrappedBy: token.email, bootstrappedAt: Date.now() });
-  await writeAuditLog({
-    action: 'bootstrap_admin',
-    actor: String(token.email),
-    actorUid: uid,
-    target: String(token.email),
-  });
-  return { email: token.email, admin: true };
+  const result = await roleService().bootstrap({ uid: request.auth.uid, email: token.email });
+  return { ...result, admin: true };
 });
 
-export const setAdminClaim = onCall({ region, maxInstances: 1 }, async (request) => {
-  requireAdmin(request);
-  const targetEmail = request.data?.email;
-  if (typeof targetEmail !== 'string' || !targetEmail.includes('@')) {
-    throw new HttpsError('invalid-argument', 'กรุณาระบุ email ที่ถูกต้อง');
-  }
-  const grant = request.data?.admin !== false;
-  const targetUser = await getAuth().getUserByEmail(targetEmail);
-  const currentClaims = targetUser.customClaims || {};
-  if (grant) {
-    await getAuth().setCustomUserClaims(targetUser.uid, { ...currentClaims, admin: true });
-  } else {
-    const { admin: _, ...rest } = currentClaims;
-    await getAuth().setCustomUserClaims(targetUser.uid, rest);
-  }
-  await writeAuditLog({
-    action: 'set_admin_claim',
-    actor: String(request.auth?.token?.email || ''),
-    actorUid: String(request.auth?.uid || ''),
-    target: targetEmail,
-    details: { grant },
-  });
-  return { email: targetEmail, admin: grant };
+export const setRoleClaims = onCall({ region, maxInstances: 1, concurrency: 1, timeoutSeconds: 60, invoker: 'public', enforceAppCheck: true }, async (request) => {
+  const actor = await requireCurrentAdmin(getAuth(), request);
+  const data = request.data ?? {};
+  return roleService().setRoles(actor, { email: data.email, changes: data.changes, operationId: data.operationId });
+});
+
+export const setAdminClaim = onCall({ region, maxInstances: 1, concurrency: 1, timeoutSeconds: 60, invoker: 'public', enforceAppCheck: true }, async (request) => {
+  const actor = await requireCurrentAdmin(getAuth(), request);
+  const data = request.data ?? {};
+  const result = await roleService().setLegacyAdmin(actor, { email: data.email, admin: data.admin, operationId: data.operationId });
+  return { ...result, admin: result.changes.admin === true };
 });
 
 export const updateApplication = onCall({ region, maxInstances: 5, invoker: 'public', enforceAppCheck: true }, async (request) => {
-  requireAdmin(request);
+  await requireCurrentAdmin(getAuth(), request);
   const app = request.data?.application;
   if (!app || typeof app !== 'object' || Array.isArray(app)) throw new HttpsError('invalid-argument', 'ไม่พบข้อมูลใบสมัคร');
   const clean = app as Record<string, unknown>;
@@ -241,7 +216,7 @@ export const updateApplication = onCall({ region, maxInstances: 5, invoker: 'pub
 });
 
 export const backfillPublicApplications = onCall({ region, maxInstances: 1, timeoutSeconds: 540, invoker: 'public', enforceAppCheck: true }, async (request) => {
-  requireAdmin(request);
+  await requireCurrentAdmin(getAuth(), request);
   const checkpoint = metadata.doc('public_applications_backfill');
   const existingCheckpoint = await checkpoint.get();
   if (existingCheckpoint.get('complete') === true) return { migrated: 0 };
