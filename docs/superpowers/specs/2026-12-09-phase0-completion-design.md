@@ -1,0 +1,49 @@
+# Phase0 completion: remaining items1–6
+
+## Intent, authorization and current state
+
+User requested ordering and completion of all six remaining groups after C1/C2. This extends the existing approved Phase0 handoff; continue native execution with tests and one independent final review per independently shipped slice. C1 is merged at e8437fb; C2 PR13 is draft at e471d66 and passes167 root/13 emulator tests. Donation PR12 remains open and Claude owns its files. Use the existing isolated C2 checkout; do not disturb the original checkout or Claude worktree. Current goal remains open until all six groups and live rollout have authoritative evidence.
+
+User decisions received2026-12-09: names appear only for interview-eligible/awarded applicants after that stage's announcement; preserve existing scoring numeric behavior and options; retain Firebase project alpine-insight-1t3g1. Bootstrap allowlist exact email phasharak@gmail.com remains local/ignored.
+
+## Approach
+
+Use ordered subsystem slices with explicit contracts and individual commits: first finish C2 minors, then privacy/public release, then validated server-only mutations/submission/deletion, then UI/cache, then CSV/PDF/date repairs, then reviewed integration/deployment. One giant immediate deploy would expose known bypasses and mix incompatible frontend/backend versions; replacing the stack would expand scope without fixing current behavior. User delegated ordering and implementation through the active completion goal; retain the existing native/TDD method rather than introducing a new approval checkpoint.
+
+## Privacy and status
+
+Status lookup returns a dedicated minimal DTO, never doc id, submissionToken, studentId, fullName or attachment/contact/health data. Requested year defaults to current configured year and filters student lookup; same-year duplicate legacy records resolve deterministically to latest server timestamp. Before interview release, hide intermediate/award decisions; expose an award amount only after official awarded phase and awarded status. StatusTracker automatically performs initialQuery lookup and discards stale responses.
+
+Public names must be protected at the server/rules boundary, including old direct-document URLs, old collections and the deployed publicDirectory handler. Public documents use opaque non-token IDs. Use a separate versioned published collection derived from authoritative applications, not the existing token-keyed public_applications. Public reads/queries are permitted only for the active year, the officially released stage and eligible statuses; publication changes take effect at authorization time, not eventually through a trigger. A paginated publicDirectory callable exposes the same minimal directory and safe opaque cursors. Rebuild derived projections from existing records through an explicit operator migration; preview counts first and never delete private applications. Keep scoring private; public rows must not fabricate default34-point scores or derive ranking from missing financial data. Update PrivacyNotice truthfully for actual health/family data and disclosure policy, without inventing a legal consent basis. Raw legacy projections deny anonymous access.
+
+## Server mutations
+
+All scholarship_applications/public projection/system metadata/audit/timeline writes deny clients, including admins; privileged callables retain current Auth and AppCheck guards. Timeline update validates every nested list/map member, owns update timestamps/operator and commits audit in the same transaction. Client callers await its result and retain inputs/errors on failure. Keep normalizeTimelineConfig from overwriting legitimate saved dates/text.
+
+Submission checks configured active year and open phase inside the same transaction as uniqueness reservation, application create and audit; retries of the same token return the existing exact application even after closure, while a new token for the same(year,studentId) rejects. Detect legacy duplicates before reservation; an index definition must accompany new queries. Own createdAt/updatedAt on the server while preserving current ISO client contract. Use serverTimestamp for audits and never swallow an audit error. Individual delete updates related internal reservation/projections atomically with its audit; do not remove the submitted-identity uniqueness barrier silently.
+
+Clear-year is a server preview/confirm protocol bound to actor, exact academic year and captured IDs/count. No unscoped purge endpoint remains. Confirmation mismatch/expiry/new scope rejects; later submissions must not join a previously confirmed cohort. UI shows year/count and requires typed confirmation. Tests use synthetic data only; implementing the feature does not authorize clearing live student data.
+
+## UI, storage and outputs
+
+Fix ApplicationSlipModal hook ordering and repeat-open lifecycle; centralize department canonicalization/options across filters/editor/status without changing score values. Remove production demo autofill. Demand-gate application listeners, avoid student PII/full attachments in persistent application caches, ensure private caches clear on logout, read IndexedDB fallback where appropriate and close all IDB connections after transaction completion/errors. Preserve draft recovery intentionally until success/explicit clear. Keep existing attachment budgets and reject oversize before reads; avoid a storage migration that changes donation ownership or introduces permanent public files. Existing per-file preview and size feedback must make the document limit clear.
+
+CSV: one shared serializer for all scholarship exports, quote every cell, double quotes correctly, neutralize leading spreadsheet formula/control prefixes, revoke object URLs. PDF/print: distinct sanitized file names for application versus score sheet; safe escaped print title/content; wait fonts/images before printing; browser-supported color conversion and content-aware page boundaries without slicing text lines. Match pdf.js worker/cmap to installed version, fix Thai DD/MM/YYYY parsing before native Date. Only repair explanatory scoring labels that contradict unchanged numeric code. Keep donation PDF/export paths intact.
+
+## Integration, verification and rollout
+
+Keep donation-owned files untouched, coordinate7 overlap files with Claude and integrate PR12 only after its own checks and existing user authority are verified; the goal includes combining C1/C2 deployment, not silently publishing donation features without authorization. Final scholarship change(s) get one independent read-only review, one RED→GREEN fix pass, root suite, lint, frontend/Functions build, real emulator namedDB/rules/concurrency tests, CSV/date tests and synthetic browser/print smoke checks. CI must repeat relevant checks and retain donation checks on integration.
+
+Before production: read-only inspect exact project/database, Auth roles, AppCheck registration/token origins/metrics and deployed handlers (including old publicDirectory). Prepare reviewable migration/deploy manifests with counts/no PII. Deploy compatible Functions first, verified frontend after merge, then restrictive rules at coordinated cutover; staged public-data protections must not leave a leak window. Configure Firestore AppCheck enforcement only with evidence of valid production clients; if manual sign-in or a security setting requires takeover/approval, request it at that exact point and continue other independent work. No production applicant writes in smoke tests. Verify live namedDB trigger binding, published-directory stage behavior, status response fields and role handling. Keep scoring/formula and existing project unchanged as confirmed.
+
+## Explicit completion evidence
+
+Each numbered group needs source commit+behavior tests; group1 additionally requires merged PR13, hosted CI, actual deployed function/rules version and non-mutating live smoke evidence. Group6 requires all3 former C2 minors fixed/tested and their stale deferred notes removed. Any external/manual gate stays open in the goal ledger; do not mark the whole goal complete on local tests alone.
+
+## Builder-check resolutions
+
+Authoritative configuration remains the single existing document timeline_configs/nu_socsci_2569 (its legacy suffix is not the active year). Missing/invalid phase/year fails closed. A change of academicYear must reset phase to closed_screening; opening or publishing the new year is a separate deliberate admin action, so an old awarded phase cannot carry forward.
+
+Status matrix: before interview_announced, intermediate/award decisions become pending_announcement; submitted remains submitted. During interview_announced, eligible_for_interview/interviewed may be disclosed, but awarded/not_selected final outcomes remain pending_announcement until awarded phase. At awarded, status is disclosed and amount only for awarded. The client gets an explicit minimal status DTO and renders pending_announcement truthfully, rather than mislabeling it as a new submission.
+
+Directory documents are stage-specific safe projections under a versioned namespace (interview versus award): the interview record never contains an award decision/amount. Authorization gates each stage against the current authoritative config and year. Once an interview row has been officially published, a later internal award/rejection must not remove it early and reveal the final decision by disappearance; retain the published interview cohort until a deliberate revised publication or a new year. Historical records without any eligibility evidence fail closed rather than guessing names into an interview list; migration preview records counts for operator verification. Award rows may be precomputed privately but are unreadable before awarded phase. Opaque directory IDs/cursors never contain the private submission token.
