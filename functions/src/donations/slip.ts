@@ -33,6 +33,44 @@ function reject(message: string): never {
  * marker — and accepts a half-uploaded file, which then renders as a blank box
  * on the printed form that goes to the finance division.
  */
+/**
+ * Walks the JPEG marker segments looking for a start-of-frame.
+ *
+ * SOF0/1/2/3, 5-7, 9-11 and 13-15 are the frame markers; every one of them
+ * states the image's dimensions, so a file carrying none has no image in it.
+ * The walk is bounded by the segment lengths the file itself declares, so a
+ * malformed chain ends the scan rather than looping.
+ */
+function hasJpegFrame(bytes: Uint8Array): boolean {
+  let i = 2; // past SOI
+  while (i + 3 < bytes.length) {
+    if (bytes[i] !== 0xff) return false;
+    let marker = bytes[i + 1];
+    // Fill bytes: 0xFF may repeat before the marker itself.
+    let skip = i + 1;
+    while (marker === 0xff && skip + 1 < bytes.length) { skip += 1; marker = bytes[skip]; }
+
+    // Standalone markers carry no length field.
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      i = skip + 1;
+      continue;
+    }
+    if (marker === 0xd9) return false;          // end of image, no frame seen
+    if (marker === 0xda) return false;          // scan data before any frame
+
+    const isFrame = (marker >= 0xc0 && marker <= 0xc3)
+      || (marker >= 0xc5 && marker <= 0xc7)
+      || (marker >= 0xc9 && marker <= 0xcb)
+      || (marker >= 0xcd && marker <= 0xcf);
+    if (isFrame) return true;
+
+    const length = (bytes[skip + 1] << 8) | bytes[skip + 2];
+    if (length < 2) return false;
+    i = skip + 1 + length;
+  }
+  return false;
+}
+
 export function detectSlipImageType(bytes: Uint8Array): SlipImageType {
   if (!(bytes instanceof Uint8Array)) reject('ไฟล์สลิปไม่ถูกต้อง');
   if (bytes.length < MIN_SLIP_BYTES) reject('ไฟล์สลิปเล็กเกินกว่าจะเป็นรูปภาพ');
@@ -42,6 +80,14 @@ export function detectSlipImageType(bytes: Uint8Array): SlipImageType {
     // EOI must be the final two bytes, not merely present somewhere.
     if (bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) {
       reject('ไฟล์สลิป JPEG ไม่สมบูรณ์หรือมีข้อมูลแปลกปลอมต่อท้าย');
+    }
+    // Head and tail alone certify anything that merely starts FFD8FF and ends
+    // FFD9 -- a file of padding, or one wrapped around HTML. Those are stored
+    // happily and then fail to decode on the printed A4 form, which goes to
+    // the finance division with an empty slip box and no warning, because the
+    // bytes were saved. A real JPEG always declares a frame.
+    if (!hasJpegFrame(bytes)) {
+      reject('ไฟล์สลิปไม่ใช่รูปภาพ JPEG ที่สมบูรณ์ กรุณาอัปโหลดภาพสลิปอีกครั้ง');
     }
     return 'image/jpeg';
   }

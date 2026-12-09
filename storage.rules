@@ -8,10 +8,15 @@ rules_version = '2';
 // by these rules.
 service firebase.storage {
   match /b/{bucket}/o {
+    // token.get(key, false), not token.key: reading a claim the account does
+    // not carry raises "Property is undefined on object" at evaluation time
+    // rather than denying, which turns a routine denial into a rules runtime
+    // error. firestore.rules already uses this form.
     function isDonationAdmin() {
       return request.auth != null
-        && request.auth.token.email_verified == true
-        && (request.auth.token.donation_admin == true || request.auth.token.admin == true);
+        && request.auth.token.get('email_verified', false) == true
+        && (request.auth.token.get('donation_admin', false) == true
+          || request.auth.token.get('admin', false) == true);
     }
 
     // Fund QR codes shown on the public /donate/ page, where the donor has not

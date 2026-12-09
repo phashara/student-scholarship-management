@@ -22,9 +22,23 @@ const scholarshipAdmin = actor({ email_verified: true, scholarship_admin: true }
 const unverified = actor({ donation_admin: true });
 const anon = { uid: null, email: null, claims: null };
 
+// A JPEG with the structure a real one has: JFIF header, a quantisation
+// table, and a start-of-frame declaring dimensions. The detector requires a
+// frame, because a file that merely starts FFD8FF and ends FFD9 can hold no
+// image at all and would reach the printed form as an empty box.
+function jpegBody(filler = 0x55) {
+  // APP0 payload only -- the caller emits the FFE0 marker before this.
+  const app0 = [0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00,
+    0x00, 0x01, 0x00, 0x01, 0x00, 0x00];
+  const dqt = [0xff, 0xdb, 0x00, 0x43, 0x00, ...Array(64).fill(0x10)];
+  const sof0 = [0xff, 0xc0, 0x00, 0x11, 0x08, 0x02, 0x00, 0x02, 0x00, 0x03,
+    0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01];
+  return Buffer.from([...app0, ...dqt, ...sof0, ...Array(60).fill(filler)]);
+}
+
 function jpeg(filler = 0x20) {
   return Buffer.concat([
-    Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(120, filler), Buffer.from([0xff, 0xd9]),
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0]), jpegBody(filler), Buffer.from([0xff, 0xd9]),
   ]);
 }
 

@@ -26,10 +26,24 @@ const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]);
 const JPEG_EOI = Buffer.from([0xFF, 0xD9]);
 const PNG = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
 const PNG_IEND = Buffer.from('IEND\xae\x42\x60\x82', 'binary');
+const realJpegBody = () => {
+  // APP0 payload only -- the caller emits the FFE0 marker before this.
+  const app0 = [0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00,
+    0x00, 0x01, 0x00, 0x01, 0x00, 0x00];
+  const dqt = [0xff, 0xdb, 0x00, 0x43, 0x00, ...Array(64).fill(0x10)];
+  const sof0 = [0xff, 0xc0, 0x00, 0x11, 0x08, 0x02, 0x00, 0x02, 0x00, 0x03,
+    0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01];
+  return [...app0, ...dqt, ...sof0, ...Array(80).fill(0x55)];
+};
+
 const body = Buffer.alloc(100);
 
+// JPEG fixtures need real structure now: 100 zero bytes between the markers is
+// not an image, and the detector refuses it (see the I4 cases below).
+const jpegFixture = () => Buffer.concat([JPEG, Buffer.from(realJpegBody()), JPEG_EOI]);
+
 test('accepts complete jpeg and png', () => {
-  assert.equal(s.detectSlipImageType(Buffer.concat([JPEG, body, JPEG_EOI])), 'image/jpeg');
+  assert.equal(s.detectSlipImageType(jpegFixture()), 'image/jpeg');
   assert.equal(s.detectSlipImageType(Buffer.concat([PNG, body, PNG_IEND])), 'image/png');
 });
 
@@ -89,4 +103,36 @@ test('random part is 4 chars from the Crockford alphabet and varies', () => {
   const set = new Set(Array.from({ length: 50 }, () => r.generateRandomPart()));
   for (const v of set) assert.match(v, /^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{4}$/);
   assert.ok(set.size > 1, 'should not be constant');
+});
+
+// I4 from the final review: head-and-tail checking certifies anything that
+// starts FFD8FF and ends FFD9. The suite's own "real JPEG" fixture is 120
+// space characters between those markers -- a file with no image in it at all.
+// Staff then print an A4 form whose slip box is blank, WITHOUT the "ไม่พบภาพสลิป"
+// label, because the bytes were stored successfully, and staple it to the memo.
+const jpegWrap = (middle) =>
+  Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...middle, 0xff, 0xd9]);
+
+// A minimal but structurally real JPEG: APP0/JFIF, a quantisation table, and a
+// start-of-frame. This is what a camera or a canvas export actually produces.
+
+
+test('a file of padding between JPEG markers is not an image', () => {
+  assert.throws(() => s.detectSlipImageType(jpegWrap(Array(200).fill(0x20))),
+    /ไฟล์สลิป/);
+});
+
+test('a JPEG header wrapped around HTML is rejected', () => {
+  const html = [...Buffer.from('<html><script>alert(1)</script></html>', 'utf8')];
+  assert.throws(() => s.detectSlipImageType(jpegWrap([...Array(100).fill(0x00), ...html])),
+    /ไฟล์สลิป/);
+});
+
+test('a structurally real JPEG is still accepted', () => {
+  assert.equal(s.detectSlipImageType(jpegWrap(realJpegBody())), 'image/jpeg');
+});
+
+test('a JPEG with a quantisation table but no frame is rejected', () => {
+  const noFrame = [0xff, 0xdb, 0x00, 0x43, 0x00, ...Array(64).fill(0x10), ...Array(60).fill(0x55)];
+  assert.throws(() => s.detectSlipImageType(jpegWrap(noFrame)), /ไฟล์สลิป/);
 });

@@ -15,11 +15,23 @@ const projectId = 'demo-scholarship-donations';
 const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
 let app, db, service;
 
-// A real JPEG: SOI, filler, EOI as the final two bytes, over the 64-byte floor.
-function jpeg(filler = 0x20) {
+// A JPEG with the structure a real one has: JFIF header, quantisation table
+// and a start-of-frame. The old fixture was 120 space characters between the
+// markers -- a file with no image in it, which the detector now refuses.
+function jpegBody(filler = 0x55) {
+  // APP0 payload only -- the caller emits the FFE0 marker before this.
+  const app0 = [0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00,
+    0x00, 0x01, 0x00, 0x01, 0x00, 0x00];
+  const dqt = [0xff, 0xdb, 0x00, 0x43, 0x00, ...Array(64).fill(0x10)];
+  const sof0 = [0xff, 0xc0, 0x00, 0x11, 0x08, 0x02, 0x00, 0x02, 0x00, 0x03,
+    0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01];
+  return Buffer.from([...app0, ...dqt, ...sof0, ...Array(60).fill(filler)]);
+}
+
+function jpeg(filler = 0x55) {
   return Buffer.concat([
     Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
-    Buffer.alloc(120, filler),
+    jpegBody(filler),
     Buffer.from([0xff, 0xd9]),
   ]);
 }

@@ -119,10 +119,10 @@ export function validateDonationSubmission(raw: unknown): ValidatedDonation {
   if (typeof input.submissionToken !== 'string' || !/^[0-9a-f-]{36}$/.test(input.submissionToken)) {
     invalid('รหัสยืนยันการบริจาคไม่ถูกต้อง');
   }
-  if (typeof input.transferDate !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(input.transferDate)) {
+  if (typeof input.transferDate !== 'string' || !isRealTransferDate(input.transferDate)) {
     invalid('วันที่โอนเงินไม่ถูกต้อง');
   }
-  if (typeof input.transferTime !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(input.transferTime)) {
+  if (typeof input.transferTime !== 'string' || !TRANSFER_TIME.test(input.transferTime)) {
     invalid('เวลาที่โอนเงินไม่ถูกต้อง');
   }
 
@@ -161,6 +161,23 @@ export function validateDonationSubmission(raw: unknown): ValidatedDonation {
  * track moves data across collections and changes the consent the donor gave,
  * so those cases go back to the donor instead.
  */
+/** Shared by the submit path and the amend path, so the two cannot drift. */
+const TRANSFER_DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+const TRANSFER_TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+/**
+ * Format alone accepts 2026-13-01 and 2026-02-31, which then print verbatim on
+ * the A4 form that goes to the finance division. Round-tripping through Date
+ * is what catches a day that does not exist in that month.
+ */
+function isRealTransferDate(value: string): boolean {
+  if (!TRANSFER_DATE.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  if (m < 1 || m > 12 || d < 1) return false;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
 const AMENDABLE_TEXT: Record<string, number> = {
   transferDate: 10, transferTime: 5, donorDisplayName: 200, donorEmail: 254,
   donorPhone: 30, staffNotes: 2000, taxReceiptName: 300,
@@ -196,6 +213,15 @@ export function validateAmendPatch(raw: unknown): AmendPatch {
     if (AMENDABLE_TEXT[key] !== undefined) {
       const text = optionalText(input, key, AMENDABLE_TEXT[key], key);
       if (text === undefined) invalid(`ค่าใหม่ของ ${key} ว่างไม่ได้`);
+      // The same formats the submit path enforces. amendDonation writes the
+      // figures that reach the finance division, and the A4 form prints the
+      // transfer date verbatim, so "banana" must not be storable here either.
+      if (key === 'transferDate' && !isRealTransferDate(text as string)) {
+        invalid('วันที่โอนเงินไม่ถูกต้อง');
+      }
+      if (key === 'transferTime' && !TRANSFER_TIME.test(text as string)) {
+        invalid('เวลาที่โอนเงินไม่ถูกต้อง');
+      }
       patch[key] = text;
       changed += 1;
       continue;

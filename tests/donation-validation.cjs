@@ -141,3 +141,38 @@ test('amend patch accepts amount and taxReceiptName with reason', () => {
 test('amend patch with no changed field is rejected', () => {
   assert.throws(() => v.validateAmendPatch({ reason: 'ว่าง' }));
 });
+
+// I6 from the final review: the submit path regex-checks transferDate and
+// transferTime, the amend path only checked type and length. amendDonation is
+// the call that writes the figures staff send to the finance division, and
+// intakeForm prints transferDate verbatim onto the A4 form.
+test('an amendment cannot set a transfer date that is not a date', () => {
+  // '' is refused as an empty value rather than a bad date, hence no message
+  // match on that one; 2026-02-31 is the case format alone cannot catch.
+  for (const bad of ['banana', '2026-13-01', '2026-12-32', '2026-02-31',
+    '09/12/2026', '2026-1-9', '']) {
+    assert.throws(() => v.validateAmendPatch({ transferDate: bad, reason: 'แก้ตามสลิป' }),
+      undefined, `accepted ${JSON.stringify(bad)}`);
+  }
+  assert.equal(v.validateAmendPatch({ transferDate: '2026-12-09', reason: 'แก้ตามสลิป' })
+    .transferDate, '2026-12-09');
+});
+
+test('an amendment cannot set a transfer time that is not a time', () => {
+  for (const bad of ['99:99', '24:00', '9:00', '09:60', 'เที่ยง', '']) {
+    assert.throws(() => v.validateAmendPatch({ transferTime: bad, reason: 'แก้ตามสลิป' }),
+      undefined, `accepted ${JSON.stringify(bad)}`);
+  }
+  assert.equal(v.validateAmendPatch({ transferTime: '23:59', reason: 'แก้ตามสลิป' })
+    .transferTime, '23:59');
+});
+
+// The submit path gets the same real-date check, not only a format check.
+test('a transfer date that does not exist is refused on submit too', () => {
+  for (const bad of ['2026-02-31', '2026-13-01', '2025-02-29']) {
+    assert.throws(() => v.validateDonationSubmission({ ...base(), transferDate: bad }),
+      undefined, `accepted ${bad}`);
+  }
+  assert.ok(v.validateDonationSubmission({ ...base(), transferDate: '2024-02-29' }),
+    'a real leap day is still accepted');
+});
