@@ -14,13 +14,13 @@ const submissionFields = new Set([
   'reasonForApplying', 'scholarshipFundUsagePlan',
 ]);
 
-const requiredStrings: Record<string, number> = {
+export const requiredStrings: Record<string, number> = {
   id: 64, submissionToken: 96, createdAt: 64, updatedAt: 64, academicYear: 10,
   fullName: 200, studentId: 30, department: 100, studyYear: 50, phone: 30,
   homeAddress: 500, gpaxRange: 50,
 };
 
-const optionalStringLimits: Record<string, number> = {
+export const optionalStringLimits: Record<string, number> = {
   fatherName: 200, fatherStatus: 100, fatherAge: 30, fatherOccupation: 200, fatherOccupationDetail: 500,
   motherName: 200, motherStatus: 100, motherAge: 30, motherOccupation: 200, motherOccupationDetail: 500,
   guardianName: 200, guardianStatus: 100, guardianAge: 30, guardianOccupation: 200,
@@ -33,16 +33,16 @@ const optionalStringLimits: Record<string, number> = {
   scholarshipFundUsagePlan: 3000,
 };
 
-const attachmentFields = ['studentPhotoDoc', 'academicTranscriptDoc', 'incomeCertificateDoc'] as const;
+export const attachmentFields = ['studentPhotoDoc', 'academicTranscriptDoc', 'incomeCertificateDoc'] as const;
 const maxAttachmentBytes = 450 * 1024;
-const maxTotalAttachmentBytes = 650 * 1024;
-const maxSubmissionBytes = 850_000;
+export const maxTotalAttachmentBytes = 650 * 1024;
+export const maxSubmissionBytes = 850_000;
 
 function invalid(message: string): never {
   throw new HttpsError('invalid-argument', message);
 }
 
-function validateAttachment(value: unknown, field: string): number {
+export function validateAttachment(value: unknown, field: string): number {
   if (value === undefined) return 0;
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid(`ไฟล์แนบ ${field} ไม่ถูกต้อง`);
   const file = value as Record<string, unknown>;

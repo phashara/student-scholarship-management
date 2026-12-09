@@ -1,0 +1,169 @@
+import { HttpsError } from 'firebase-functions/v2/https';
+import { isDeepStrictEqual } from 'node:util';
+import { EDITABLE_APPLICATION_FIELDS, CLEARABLE_APPLICATION_FIELDS } from './applicationFields.js';
+import { requiredStrings, optionalStringLimits, attachmentFields, validateAttachment, maxTotalAttachmentBytes, maxSubmissionBytes } from './validation.js';
+
+const editable = new Set<string>(EDITABLE_APPLICATION_FIELDS);
+const clearable = new Set<string>(CLEARABLE_APPLICATION_FIELDS);
+const readonlyFields = new Set(['id', 'studentId', 'submissionToken', 'academicYear', 'createdAt', 'updatedAt', 'agreedToTerms', 'pdpaConsent', 'prefix', 'major', 'gpax', 'email', 'currentAddress', 'domicileProvince', 'currentResidenceType', 'advisorName', 'birthDate', 'age']);
+const normalizedId = (id: unknown) => typeof id === 'string' ? id.replace(/^APP-/, 'FSS-') : id;
+function invalid(message: string): never { throw new HttpsError('invalid-argument', message); }
+function plain(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+}
+const optionValues: Record<string, readonly string[]> = {
+  department: [
+  'จิตวิทยา',
+  'ประวัติศาสตร์',
+  'รัฐศาสตร์และรัฐประศาสนศาสตร์',
+  'สังคมวิทยาและมานุษยวิทยา',
+  'สถานประชาคมอาเซียนศึกษา',
+],
+  studyYear: [
+  'ชั้นปีที่ 1',
+  'ชั้นปีที่ 2',
+  'ชั้นปีที่ 3',
+  'ชั้นปีที่ 4',
+  'ชั้นปีที่ 4 ขึ้นไป',
+],
+  gpaxRange: [
+  'มากกว่า 3.50',
+  '3.00 - 3.49',
+  '2.50 - 2.99',
+  'น้อยกว่า 2.50',
+],
+  fatherStatus: ['ยังมีชีวิต', 'ถึงแก่กรรม'],
+  motherStatus: ['ยังมีชีวิต', 'ถึงแก่กรรม'],
+  guardianStatus: ['ยังมีชีวิต', 'ถึงแก่กรรม'],
+  fatherOccupation: [
+  'รับราชการ/พนักงานรัฐวิสาหกิจ/พนักงานองค์การของรัฐ/พนักงานบริษัท',
+  'ค้าขาย',
+  'รับจ้าง',
+  'เกษตรกร (ทำนา/ทำสวน/ทำไร่/เลี้ยงสัตว์)',
+  'อาชีพอื่น ๆ',
+],
+  motherOccupation: [
+  'รับราชการ/พนักงานรัฐวิสาหกิจ/พนักงานองค์การของรัฐ/พนักงานบริษัท',
+  'ค้าขาย',
+  'รับจ้าง',
+  'เกษตรกร (ทำนา/ทำสวน/ทำไร่/เลี้ยงสัตว์)',
+  'อาชีพอื่น ๆ',
+],
+  guardianOccupation: [
+  'รับราชการ/พนักงานรัฐวิสาหกิจ/พนักงานองค์การของรัฐ/พนักงานบริษัท',
+  'ค้าขาย',
+  'รับจ้าง',
+  'เกษตรกร (ทำนา/ทำสวน/ทำไร่/เลี้ยงสัตว์)',
+  'อาชีพอื่น ๆ',
+],
+  guardianRelation: [
+  'บิดา',
+  'มารดา',
+  'ปู่/ย่า/ตา/ยาย',
+  'ลุง/ป้า/น้า/อา',
+  'พี่/น้อง',
+  'อื่น ๆ',
+],
+  parentsMaritalStatus: [
+  'อยู่ด้วยกันกับบิดามารดาในครัวเรือนเดียวกัน',
+  'อยู่ด้วยกันกับบิดาหรือมารดาในครัวเรือนเดียวกัน',
+  'ไม่ได้อยู่ด้วยกันแต่ยังมีสภาพเป็นครอบครัว',
+  'ไม่ได้อยู่กับบิดามารดาและไม่มีสภาพเป็นครอบครัว',
+  'อื่น ๆ',
+],
+  familyIllnessStatus: [
+  'โรครุนแรงจนทำให้ประกอบอาชีพไม่ได้หรือต้องดูแลเป็นพิเศษ',
+  'โรครุนแรงแต่สามารถทำงานได้',
+  'โรคไม่รุนแรง',
+  'ไม่มีโรคประจำตัว',
+],
+  siblingsStudyingCount: ['ไม่มี', '1 คน', '2 คน', 'มากกว่า 3 คน'],
+  familyYearlyIncome: [
+  'น้อยกว่า 60,000',
+  '60,001 - 89,999',
+  '90,000 - 119,999',
+  '120,000 - 149,999',
+  '150,000 - 179,999',
+  '180,000 - 209,999',
+  '210,000 - 239,999',
+  '240,000 - 269,999',
+  '270,000 - 299,999',
+  '300,000 - 329,999',
+  'มากกว่า 330,000',
+],
+  monthlyAllowance: [
+  'มากกว่า 6,000',
+  '5,000-5,999',
+  '4,000-4,999',
+  '3,000-3,999',
+  'น้อยกว่า 3,000',
+],
+  studentLoanStatus: [
+  'ไม่กู้',
+  'กู้ค่าเทอมอย่างเดียว',
+  'กู้ค่าครองชีพอย่างเดียว',
+  'กู้ค่าเทอมและค่าครองชีพ',
+],
+  pastScholarshipHistory: [
+  'กำลังได้รับทุนอยู่',
+  'เคยได้รับและสิ้นสุดแล้ว',
+  'ไม่เคยได้รับทุน',
+],
+  accommodationType: [
+  'อยู่หอในของมหาวิทยาลัย',
+  'หอพักเอกชนแต่หารกับเพื่อน',
+  'หอพักเอกชนอยู่คนเดียว',
+  'อยู่บ้านตนเองหรือบ้านญาติ (ไม่เสียค่าใช้จ่าย)',
+],
+  partTimeWorkHistory: ['ทำอยู่', 'เคยทำ', 'ไม่เคยทำ'],
+  studentActivityParticipation: ['เคยทำ', 'ไม่เคยทำ'],
+  volunteerWorkParticipation: ['เคยทำ', 'ไม่เคยทำ'],
+  status: ['submitted', 'eligible_for_interview', 'interviewed', 'awarded', 'not_selected'],
+};
+
+export function parseApplicationUpdate(input: unknown, existing: Record<string, unknown>): { changes: Record<string, unknown>; clearFields: string[] } {
+  if (!plain(input)) invalid('รูปแบบการแก้ไขใบสมัครไม่ถูกต้อง');
+  const legacy = Object.hasOwn(input, 'application');
+  const allowed = legacy ? ['application', 'clearFields'] : ['applicationId', 'changes', 'clearFields'];
+  if (Object.keys(input).some(key => !allowed.includes(key))) invalid('มีข้อมูลคำขอที่ไม่อนุญาต');
+  const source = legacy ? input.application : input.changes;
+  if (!plain(source)) invalid('ข้อมูลที่แก้ไขต้องเป็นรายการฟิลด์');
+  const id = legacy ? source.id : input.applicationId;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) invalid('เลขใบสมัครไม่ถูกต้อง');
+  const clearFields = input.clearFields ?? [];
+  if (!Array.isArray(clearFields) || clearFields.some(key => typeof key !== 'string' || !clearable.has(key)) || new Set(clearFields).size !== clearFields.length) invalid('ฟิลด์ที่ต้องการล้างไม่ถูกต้อง');
+  const changes: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (!editable.has(key)) {
+      if (!legacy || !readonlyFields.has(key)) invalid(`ไม่อนุญาตให้แก้ไขฟิลด์ ${key}`);
+      if (key === 'updatedAt') continue; // Old clients send their own clock; the server owns the stored value.
+      if (key === 'id' ? normalizedId(value) !== normalizedId(existing.id) : !isDeepStrictEqual(value, existing[key])) invalid(`ไม่อนุญาตให้เปลี่ยนข้อมูลระบุตัวตน ${key}`);
+      continue;
+    }
+    if (clearFields.includes(key)) invalid(`ไม่สามารถตั้งค่าและล้าง ${key} พร้อมกัน`);
+    if (isDeepStrictEqual(value, existing[key])) continue;
+    if (key === 'awardedAmount') {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) invalid('จำนวนเงินทุนไม่ถูกต้อง');
+    } else if (key === 'finalRank') {
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) invalid('อันดับต้องเป็นจำนวนเต็มบวก');
+    } else if (attachmentFields.includes(key as typeof attachmentFields[number])) {
+      validateAttachment(value, key);
+    } else {
+      const limit = key === 'reviewerNotes' ? 5000 : requiredStrings[key] ?? optionalStringLimits[key] ?? 100;
+      if (typeof value !== 'string' || value.length > limit || (Object.hasOwn(requiredStrings, key) && !value.trim())) invalid(`ข้อมูล ${key} ไม่ถูกต้อง`);
+      const option = key === 'department' ? value.replace(/^ภาควิชา/, '') : value;
+      if (optionValues[key] && (value !== '' || key === 'status') && !optionValues[key].includes(option)) invalid(`ตัวเลือก ${key} ไม่ถูกต้อง`);
+    }
+    changes[key] = value;
+  }
+  const effective = { ...existing, ...changes };
+  for (const key of clearFields) delete effective[key];
+  if (attachmentFields.some(key => Object.hasOwn(changes, key))) {
+    const total = attachmentFields.reduce((sum, key) => sum + validateAttachment(effective[key], key), 0);
+    if (total > maxTotalAttachmentBytes) invalid('ขนาดไฟล์แนบรวมเกินกำหนด');
+  }
+  const size = Buffer.byteLength(JSON.stringify(effective), 'utf8');
+  const previousSize = Buffer.byteLength(JSON.stringify(existing), 'utf8');
+  if (size > maxSubmissionBytes && size > previousSize) invalid('ข้อมูลใบสมัครมีขนาดใหญ่เกินกำหนด');
+  return { changes, clearFields };
+}
