@@ -1,0 +1,172 @@
+const { test, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const { createRequire } = require('node:module');
+const { randomUUID } = require('node:crypto');
+
+const functionsRequire = createRequire(require.resolve('../../functions/package.json'));
+const { initializeApp, deleteApp } = functionsRequire('firebase-admin/app');
+const { getFirestore } = functionsRequire('firebase-admin/firestore');
+const { createDonationService } = require('../../functions/lib/donations/service.js');
+
+const endpoint = process.env.FIRESTORE_EMULATOR_HOST;
+assert.match(endpoint || '', /^(127\.0\.0\.1|localhost):\d+$/, 'needs a loopback Firestore emulator');
+
+const projectId = 'demo-scholarship-donations';
+const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
+let app, db, service;
+
+// A real JPEG: SOI, filler, EOI as the final two bytes, over the 64-byte floor.
+function jpeg(filler = 0x20) {
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+    Buffer.alloc(120, filler),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+}
+
+const ACTOR = { uid: null, email: null };
+
+function payload(over = {}) {
+  const track = over.track || 'no_tax_deduction';
+  const donation = {
+    fundId: 'f1',
+    academicYear: '2569',
+    taxTrack: track,
+    donorDisplayName: 'ผู้บริจาคทดสอบ',
+    isAnonymousPublic: false,
+    amount: '1,500.50',
+    transferDate: '2026-12-09',
+    transferTime: '13:45',
+    submissionToken: over.token || 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    pdpaConsent: true,
+    ...(over.createdAt ? { createdAt: over.createdAt } : {}),
+  };
+  if (track === 'tax_deduction') {
+    donation.donorPhone = '0812345678';
+    donation.taxDetails = {
+      entityType: 'individual',
+      taxReceiptName: 'นายทดสอบ ใจดี',
+      taxId: '1234567890121',
+      receiptDeliveryAddress: '99 ถนนทดสอบ ตำบลในเมือง อำเภอเมือง พิษณุโลก 65000',
+      phone: '0812345678',
+      deliveryPreference: 'postal',
+    };
+  }
+  return { donation, slipBytes: over.slipBytes !== undefined ? over.slipBytes : jpeg(over.slipFiller) };
+}
+
+const submit = (over) => service.submit(ACTOR, payload(over));
+const countDonations = async () => (await db.collection('donations').get()).size;
+const getDonation = async (id) => (await db.doc(`donations/${id}`).get()).data();
+const taxDetailsExists = async (id) => (await db.doc(`donation_tax_details/${id}`).get()).exists;
+const getFund = async (id) => (await db.doc(`scholarship_funds/${id}`).get()).data();
+const auditFor = async (id) =>
+  (await db.collection('audit_logs').where('target', '==', id).get()).docs.map((d) => d.data());
+
+before(() => {
+  app = initializeApp({ projectId }, 'donation-submit');
+  db = getFirestore(app, databaseId);
+  service = createDonationService({ db });
+});
+
+after(async () => {
+  await db?.terminate();
+  if (app) await deleteApp(app);
+});
+
+beforeEach(async () => {
+  const res = await fetch(
+    `http://${endpoint}/emulator/v1/projects/${projectId}/databases/${databaseId}/documents`,
+    { method: 'DELETE' },
+  );
+  assert.equal(res.ok, true, await res.text());
+  await db.doc('scholarship_funds/f1').set({
+    title: 'กองทุนทดสอบ',
+    academicYear: '2569',
+    initialCarryOverAmount: 0,
+    totalConfirmedAmount: 0,
+    confirmedDonationCount: 0,
+    isOpen: true,
+  });
+});
+
+test('same submissionToken twice creates one donation and returns the same reference', async () => {
+  const a = await submit();
+  const b = await submit();
+  assert.equal(a.referenceCode, b.referenceCode);
+  assert.equal(await countDonations(), 1);
+});
+
+test('two concurrent submits with the same token create one donation', async () => {
+  const results = await Promise.allSettled([submit(), submit()]);
+  assert.equal(await countDonations(), 1);
+  assert.ok(results.filter((r) => r.status === 'fulfilled').length >= 1);
+});
+
+test('a slip hash already used is rejected', async () => {
+  await submit({ token: randomUUID() });
+  await assert.rejects(() => submit({ token: randomUUID() }), /สลิป|already-exists/);
+});
+
+test('two concurrent submits with the same slip hash create one donation', async () => {
+  await Promise.allSettled([submit({ token: randomUUID() }), submit({ token: randomUUID() })]);
+  assert.equal(await countDonations(), 1);
+});
+
+test('track 1 writes donation_tax_details, track 2 does not', async () => {
+  const t1 = await submit({ track: 'tax_deduction', token: randomUUID() });
+  assert.equal(await taxDetailsExists(t1.donationId), true);
+  const t2 = await submit({ track: 'no_tax_deduction', token: randomUUID(), slipFiller: 0x31 });
+  assert.equal(await taxDetailsExists(t2.donationId), false);
+});
+
+test('the taxpayer id is never written onto the donation document itself', async () => {
+  const r = await submit({ track: 'tax_deduction', token: randomUUID() });
+  const d = await getDonation(r.donationId);
+  assert.equal(JSON.stringify(d).includes('1234567890121'), false);
+  assert.equal(d.taxDetails, undefined);
+});
+
+test('new donation starts at submitted, not counted, and adds nothing to the fund', async () => {
+  const r = await submit();
+  const d = await getDonation(r.donationId);
+  assert.equal(d.workflowStatus, 'submitted');
+  assert.equal(d.isCountedInFundPool, false);
+  const fund = await getFund('f1');
+  assert.equal(fund.totalConfirmedAmount, 0);
+  assert.equal(fund.confirmedDonationCount, 0);
+});
+
+test('createdAt is a server timestamp, not a client value', async () => {
+  const r = await submit({ createdAt: '1999-01-01T00:00:00Z' });
+  const d = await getDonation(r.donationId);
+  assert.equal(typeof d.createdAt.toMillis, 'function');
+  assert.ok(d.createdAt.toMillis() > Date.parse('2026-01-01'));
+});
+
+test('submitting writes one audit record with a server timestamp', async () => {
+  const r = await submit();
+  const logs = await auditFor(r.donationId);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].action, 'submit_donation');
+  assert.equal(typeof logs[0].timestamp.toDate, 'function');
+});
+
+test('the audit record carries no donor field values', async () => {
+  const r = await submit({ track: 'tax_deduction', token: randomUUID() });
+  const body = JSON.stringify(await auditFor(r.donationId));
+  for (const leak of ['1234567890121', 'ถนนทดสอบ', 'นายทดสอบ']) {
+    assert.equal(body.includes(leak), false, `audit leaked ${leak}`);
+  }
+});
+
+test('a slip whose bytes are not a real image is rejected', async () => {
+  await assert.rejects(() => submit({ slipBytes: Buffer.from('<html>แนบไฟล์ปลอม</html>') }));
+  assert.equal(await countDonations(), 0);
+});
+
+test('the amount comes back as Thai words and is stored in satang', async () => {
+  const r = await submit();
+  assert.equal(r.amountThaiText, 'หนึ่งพันห้าร้อยบาทห้าสิบสตางค์');
+  assert.equal((await getDonation(r.donationId)).amountSatang, 150050);
+});

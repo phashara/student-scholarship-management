@@ -1,0 +1,118 @@
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { createDonationService } from './service.js';
+import { MAX_SLIP_BYTES } from './slip.js';
+
+const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
+const db = getFirestore(databaseId);
+const region = 'asia-southeast1';
+const service = createDonationService({ db });
+
+/**
+ * Same collection and same window semantics as enforceRateLimit in
+ * functions/src/index.ts, duplicated rather than imported on purpose: this
+ * branch only ever appends to that file, so that Phase 0's concurrent work on
+ * it never has to resolve a conflict here.
+ */
+async function enforceDonationRateLimit(
+  request: { rawRequest: { ip?: string } },
+  action: string,
+  limit: number,
+  windowMs: number,
+): Promise<void> {
+  const ip = request.rawRequest?.ip || 'unknown';
+  const ref = db.collection('api_rate_limits').doc(`donation_${action}_${ip}`);
+  const now = Date.now();
+  await db.runTransaction(async (tx) => {
+    const current = await tx.get(ref);
+    const data = current.data();
+    const start = typeof data?.windowStartedAt === 'number' ? data.windowStartedAt : now;
+    const expired = now - start >= windowMs;
+    const count = expired ? 0 : Number(data?.count || 0);
+    if (count >= limit) {
+      throw new HttpsError('resource-exhausted', 'มีการใช้งานถี่เกินไป กรุณารอสักครู่แล้วลองใหม่');
+    }
+    tx.set(ref, { windowStartedAt: expired ? now : start, count: count + 1 });
+  });
+}
+
+/**
+ * Base64 inflates by about a third, so this is the largest encoded string that
+ * could still decode to an acceptable image. Checked before decoding: decoding
+ * first would let a caller spend the function's memory to be told no.
+ */
+const MAX_SLIP_BASE64_CHARS = Math.ceil((MAX_SLIP_BYTES * 4) / 3) + 1024;
+
+async function resolveSlipBytes(raw: unknown): Promise<{ bytes: Buffer; stagingPath?: string }> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new HttpsError('invalid-argument', 'ไม่พบสลิปการโอนเงิน');
+  }
+  const slip = raw as Record<string, unknown>;
+
+  if (typeof slip.bytesBase64 === 'string') {
+    if (slip.bytesBase64.length > MAX_SLIP_BASE64_CHARS) {
+      throw new HttpsError('invalid-argument', 'ไฟล์สลิปใหญ่เกินกำหนด');
+    }
+    return { bytes: Buffer.from(slip.bytesBase64, 'base64') };
+  }
+
+  if (typeof slip.stagingPath === 'string') {
+    // Must stay inside the staging prefix. Without this check a caller could
+    // name any object in the bucket and have the function read it out.
+    if (!/^staging_slips\/[A-Za-z0-9._-]{1,120}$/.test(slip.stagingPath)) {
+      throw new HttpsError('invalid-argument', 'ตำแหน่งไฟล์สลิปไม่ถูกต้อง');
+    }
+    const file = getStorage().bucket().file(slip.stagingPath);
+    const [metadata] = await file.getMetadata().catch(() => {
+      throw new HttpsError('not-found', 'ไม่พบไฟล์สลิปที่อัปโหลดไว้');
+    });
+    if (Number(metadata.size || 0) > MAX_SLIP_BYTES) {
+      throw new HttpsError('invalid-argument', 'ไฟล์สลิปใหญ่เกินกำหนด');
+    }
+    const [bytes] = await file.download();
+    return { bytes, stagingPath: slip.stagingPath };
+  }
+
+  throw new HttpsError('invalid-argument', 'ไม่พบสลิปการโอนเงิน');
+}
+
+export const submitDonation = onCall(
+  { region, maxInstances: 10, invoker: 'public', enforceAppCheck: true, memory: '512MiB' },
+  async (request) => {
+    await enforceDonationRateLimit(request, 'submit', 20, 60 * 60 * 1000);
+
+    const { bytes, stagingPath } = await resolveSlipBytes(request.data?.slip);
+    const result = await service.submit(
+      { uid: request.auth?.uid ?? null, email: request.auth?.token?.email ?? null },
+      { donation: request.data?.donation, slipBytes: bytes },
+    );
+
+    // After the commit, never before: a slip sitting in its final place for a
+    // donation that failed to record would be a file nobody can account for.
+    // A replay (created === false) must not re-upload over the stored slip.
+    if (result.created) {
+      try {
+        await getStorage()
+          .bucket()
+          .file(result.slipStoragePath)
+          .save(bytes, { contentType: result.slipContentType, resumable: false });
+        if (stagingPath) await getStorage().bucket().file(stagingPath).delete({ ignoreNotFound: true });
+      } catch (error) {
+        // The donation is recorded and the staff member can still work from the
+        // printed form, so this must not fail the donor's submission. It is
+        // flagged on the document so the admin list can show it.
+        await db.doc(`donations/${result.donationId}`).set(
+          { slipStorageError: String((error as Error)?.message || error), updatedAt: FieldValue.serverTimestamp() },
+          { merge: true },
+        );
+      }
+    }
+
+    return {
+      referenceCode: result.referenceCode,
+      donationId: result.donationId,
+      amountThaiText: result.amountThaiText,
+    };
+  },
+);

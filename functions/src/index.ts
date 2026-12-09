@@ -243,3 +243,5 @@ export const backfillPublicApplications = onCall({ region, maxInstances: 1, time
   });
   return { migrated: count };
 });
+
+export * from './donations/index.js';
