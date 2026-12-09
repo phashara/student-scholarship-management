@@ -812,8 +812,38 @@ export function createDonationService(deps: DonationServiceDeps) {
     });
   }
 
+  /**
+   * Records that the slip bytes never reached Storage.
+   *
+   * The donor has already been thanked and the donation already counts, so
+   * this cannot fail the submission — but without an audit entry the flag is
+   * the only trace, and nothing says when it appeared or that anyone could
+   * have known. Staff need the slip to attach to the memo, so this is the
+   * thing somebody has to go and fix.
+   */
+  async function recordSlipStorageFailure(
+    donationId: string,
+    message: string,
+  ): Promise<void> {
+    const ref = db.doc(`donations/${donationId}`);
+    await db.runTransaction(async (tx) => {
+      tx.set(ref, {
+        slipStorageError: message.slice(0, 300),
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+
+      writeDonationAudit(db, tx, {
+        action: 'slip_storage_failed',
+        target: donationId,
+        actorUid: null,
+        actorEmail: null,
+        reason: 'ระบบบันทึกไฟล์สลิปลงที่เก็บถาวรไม่สำเร็จ ต้องติดต่อผู้บริจาคขอสลิปใหม่',
+      });
+    });
+  }
+
   return {
-    submit, getTaxDetails, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
+    submit, getTaxDetails, recordSlipStorageFailure, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
     enforceIpRateLimit, createSlipUpload,
     upsertFund, syncPublicFundSummary, buildFundQrUpload,
   };

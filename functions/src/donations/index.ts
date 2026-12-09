@@ -91,7 +91,9 @@ async function resolveSlipBytes(raw: unknown): Promise<{ bytes: Buffer; stagingP
 export const submitDonation = onCall(
   { region, maxInstances: 10, invoker: 'public', enforceAppCheck: true, memory: '512MiB' },
   async (request) => {
-    await enforceDonationRateLimit(request, 'submit', 20, 60 * 60 * 1000);
+    // 30/hr, the figure spec 7.8 chose: campus wifi leaves through one NAT
+    // address, so this ceiling is shared by everyone at a faculty event.
+    await enforceDonationRateLimit(request, 'submit', 30, 60 * 60 * 1000);
 
     const { bytes, stagingPath } = await resolveSlipBytes(request.data?.slip);
     const result = await service().submit(
@@ -113,10 +115,8 @@ export const submitDonation = onCall(
         // The donation is recorded and the staff member can still work from the
         // printed form, so this must not fail the donor's submission. It is
         // flagged on the document so the admin list can show it.
-        await db().doc(`donations/${result.donationId}`).set(
-          { slipStorageError: String((error as Error)?.message || error), updatedAt: FieldValue.serverTimestamp() },
-          { merge: true },
-        );
+        await service().recordSlipStorageFailure(
+          result.donationId, String((error as Error)?.message || error));
       }
     }
 

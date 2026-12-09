@@ -176,3 +176,45 @@ test('a transfer date that does not exist is refused on submit too', () => {
   assert.ok(v.validateDonationSubmission({ ...base(), transferDate: '2024-02-29' }),
     'a real leap day is still accepted');
 });
+
+// Deferred minors from the final review, now closed.
+
+// academicYear fed a Firestore document path (donation_counters/<year>); an odd
+// number of path segments throws a plain Error, so the donor saw `internal`
+// instead of being told which field was wrong.
+test('the academic year must be four digits', () => {
+  for (const bad of ['a/b', '25', '25690', '๒๕๖๙', '', '../x', '20 9']) {
+    assert.throws(() => v.validateDonationSubmission({ ...base(), academicYear: bad }),
+      undefined, `accepted ${JSON.stringify(bad)}`);
+  }
+  assert.ok(v.validateDonationSubmission({ ...base(), academicYear: '2569' }));
+  // Surrounding whitespace is trimmed before the check, as for every other
+  // text field, so this is a valid year and not a rejection.
+  assert.ok(v.validateDonationSubmission({ ...base(), academicYear: ' 2569 ' }));
+});
+
+// The replay branch returns an existing donation's reference code to an
+// unauthenticated caller on a token match, so the token's unguessability is
+// load-bearing and its shape should be pinned, not merely its length.
+test('the submission token must be a UUID, not any 36 characters', () => {
+  for (const bad of ['-'.repeat(36), '0'.repeat(36), 'g'.repeat(8) + '-0000-0000-0000-000000000000',
+    '12345678-1234-1234-1234-12345678901']) {
+    assert.throws(() => v.validateDonationSubmission({ ...base(), submissionToken: bad }),
+      undefined, `accepted ${JSON.stringify(bad)}`);
+  }
+  assert.ok(v.validateDonationSubmission({
+    ...base(), submissionToken: '3f2504e0-4f89-41d3-9a0c-0305e82c3301' }));
+});
+
+// A transfer cannot have happened tomorrow. The client blocked this; the server
+// is the authority, and amendDonation can set the date too.
+test('a transfer date in the future is refused by the server', () => {
+  const future = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  assert.throws(() => v.validateDonationSubmission({ ...base(), transferDate: future }));
+  assert.throws(() => v.validateAmendPatch({ transferDate: future, reason: 'แก้ตามสลิป' }));
+
+  // Today must still work wherever the caller is: the server runs in UTC and a
+  // donor in Bangkok is seven hours ahead, so "today" there can be tomorrow here.
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  assert.ok(v.validateDonationSubmission({ ...base(), transferDate: tomorrow }));
+});

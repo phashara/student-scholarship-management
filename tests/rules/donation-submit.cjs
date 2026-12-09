@@ -182,3 +182,37 @@ test('the amount comes back as Thai words and is stored in satang', async () => 
   assert.equal(r.amountThaiText, 'หนึ่งพันห้าร้อยบาทห้าสิบสตางค์');
   assert.equal((await getDonation(r.donationId)).amountSatang, 150050);
 });
+
+// A deferred minor from the final review: the slip-storage failure flag was
+// written with no audit entry, so nothing recorded when it appeared. Staff
+// need the slip for the memo, and this is the case somebody has to chase.
+test('a failure to store the slip is flagged and audited', async () => {
+  const { donationId } = await service.submit(ACTOR, payload());
+  await service.recordSlipStorageFailure(donationId, 'bucket unreachable');
+
+  const doc = await db.doc(`donations/${donationId}`).get();
+  assert.equal(doc.get('slipStorageError'), 'bucket unreachable');
+
+  const logs = await db.collection('audit_logs')
+    .where('target', '==', donationId).where('action', '==', 'slip_storage_failed').get();
+  assert.equal(logs.size, 1);
+  assert.ok(logs.docs[0].get('reason'));
+  // The audit writer stores '' for no actor, which is how a system action is
+  // told apart from a staff member's.
+  assert.equal(logs.docs[0].get('actorUid'), '', 'the system did this, not a person');
+  assert.equal(logs.docs[0].get('actorEmail'), '');
+});
+
+test('the failure message cannot grow without bound in the document', async () => {
+  const { donationId } = await service.submit(ACTOR, payload());
+  await service.recordSlipStorageFailure(donationId, 'x'.repeat(5000));
+  const doc = await db.doc(`donations/${donationId}`).get();
+  assert.ok(doc.get('slipStorageError').length <= 300);
+});
+
+// Spec 7.8 chose 30/hr per IP because the whole campus leaves through one NAT
+// address; 20 would cap a faculty-wide event at 20 donations an hour.
+test('the submit rate limit matches the figure the spec chose', () => {
+  const src = require('node:fs').readFileSync('functions/src/donations/index.ts', 'utf8');
+  assert.ok(/enforceDonationRateLimit\(request, 'submit', 30,/.test(src));
+});

@@ -88,12 +88,23 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
     return () => { cancelled = true; };
   }, [donation, fundTitle, printHeaderOrgName, academicYear, actorEmail]);
 
-  // The iframe holds a data: URL of the slip; dropping it on unmount is what
-  // keeps the image out of memory after the staff member closes the form.
-  useEffect(() => () => { frame.current?.remove(); frame.current = null; }, []);
+  /**
+   * Drops the iframe from the previous print, if any.
+   *
+   * It holds a data: URL of the slip and the taxpayer id in its document, so
+   * each extra copy keeps that in memory until the page is left. Printing
+   * twice -- a jam, a wrong tray -- used to leave the first one behind.
+   */
+  const releasePreviousFrame = useCallback(() => {
+    frame.current?.remove();
+    frame.current = null;
+  }, []);
+
+  useEffect(() => releasePreviousFrame, [releasePreviousFrame]);
 
   const print = useCallback(async () => {
     if (!html) return;
+    releasePreviousFrame();
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
     iframe.style.position = 'fixed';
@@ -112,7 +123,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
     } catch {
       setError('เปิดหน้าต่างพิมพ์ไม่สำเร็จ');
     }
-  }, [html]);
+  }, [html, releasePreviousFrame]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">

@@ -175,3 +175,32 @@ test('the printed form takes its header and year from the data, not a constant',
   assert.ok(admin.includes('printHeaderOrgName'), 'the fund row type carries the header');
   assert.ok(/academicYear/.test(admin), 'the donation row carries its academic year');
 });
+
+// Deferred minors from the final review, now closed. These are DOM and
+// authorisation behaviours and this harness has no DOM, so they are pinned
+// against the source -- narrowly, each naming the exact construct that was
+// missing, so a regression trips them.
+test('printing twice does not leave the first iframe holding the slip', () => {
+  const src = fsMod.readFileSync('src/donation/admin/DonationIntakePrintModal.tsx', 'utf8');
+  const print = src.slice(src.indexOf('const print = useCallback'));
+  const create = print.indexOf("createElement('iframe')");
+  const release = print.indexOf('releasePreviousFrame()');
+  assert.ok(release >= 0, 'the previous iframe is never released');
+  assert.ok(release < create, 'the previous iframe must go before a new one is made');
+});
+
+test('the fund form is shown only to those whose claim lets them save it', () => {
+  const dash = fsMod.readFileSync('src/donation/admin/DonationAdminDashboard.tsx', 'utf8');
+  assert.ok(/\{\s*canManageFunds\s*&&\s*<FundManagementSection/.test(dash),
+    'FundManagementSection is rendered unconditionally');
+  // The claim has to come from the token, not be assumed.
+  assert.ok(/getIdTokenResult/.test(dash) || /canManageFunds/.test(
+    fsMod.readFileSync('src/donation/adminService.ts', 'utf8')),
+  'nothing reads the admin claim');
+});
+
+test('the printed header is truncated like every other free-text field', () => {
+  const form = fsMod.readFileSync('src/donation/admin/intakeForm.ts', 'utf8');
+  assert.ok(/truncate\w*\(\s*data\.printHeaderOrgName/.test(form),
+    'printHeaderOrgName is interpolated at full length');
+});

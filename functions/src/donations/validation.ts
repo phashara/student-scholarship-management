@@ -109,6 +109,12 @@ function validateTaxDetails(value: unknown): TaxDetails {
  * caller cannot smuggle in `workflowStatus`, `isCountedInFundPool` or any other
  * server-owned field.
  */
+function academicYearOf(input: Record<string, unknown>): string {
+  const year = requiredText(input, 'academicYear', 10, 'ปีการศึกษา');
+  if (!ACADEMIC_YEAR.test(year)) invalid('ปีการศึกษาต้องเป็นตัวเลข 4 หลัก');
+  return year;
+}
+
 export function validateDonationSubmission(raw: unknown): ValidatedDonation {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid('ไม่พบข้อมูลการบริจาค');
   const input = raw as Record<string, unknown>;
@@ -116,11 +122,14 @@ export function validateDonationSubmission(raw: unknown): ValidatedDonation {
   const taxTrack = pickEnum(input.taxTrack, TAX_TRACKS, 'ความต้องการใบเสร็จลดหย่อนภาษี');
   if (input.pdpaConsent !== true) invalid('ต้องยินยอมให้จัดเก็บข้อมูลส่วนบุคคลก่อนบันทึกการบริจาค');
   if (typeof input.isAnonymousPublic !== 'boolean') invalid('การเลือกไม่ประสงค์ออกนามไม่ถูกต้อง');
-  if (typeof input.submissionToken !== 'string' || !/^[0-9a-f-]{36}$/.test(input.submissionToken)) {
+  if (typeof input.submissionToken !== 'string' || !SUBMISSION_TOKEN.test(input.submissionToken)) {
     invalid('รหัสยืนยันการบริจาคไม่ถูกต้อง');
   }
   if (typeof input.transferDate !== 'string' || !isRealTransferDate(input.transferDate)) {
     invalid('วันที่โอนเงินไม่ถูกต้อง');
+  }
+  if (isFutureTransferDate(input.transferDate as string)) {
+    invalid('วันที่โอนเงินเป็นวันในอนาคตไม่ได้');
   }
   if (typeof input.transferTime !== 'string' || !TRANSFER_TIME.test(input.transferTime)) {
     invalid('เวลาที่โอนเงินไม่ถูกต้อง');
@@ -138,7 +147,7 @@ export function validateDonationSubmission(raw: unknown): ValidatedDonation {
 
   return {
     fundId: requiredText(input, 'fundId', 128, 'กองทุน'),
-    academicYear: requiredText(input, 'academicYear', 10, 'ปีการศึกษา'),
+    academicYear: academicYearOf(input),
     taxTrack,
     donorDisplayName: requiredText(input, 'donorDisplayName', 200, 'ชื่อผู้บริจาค'),
     isAnonymousPublic: input.isAnonymousPublic,
@@ -164,6 +173,26 @@ export function validateDonationSubmission(raw: unknown): ValidatedDonation {
 /** Shared by the submit path and the amend path, so the two cannot drift. */
 const TRANSFER_DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const TRANSFER_TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+/** Buddhist-era year, four digits. It is fed to a Firestore document path, so
+ * a value like 'a/b' makes an odd segment count and throws a plain Error the
+ * donor sees as `internal` rather than as a field they can correct. */
+const ACADEMIC_YEAR = /^[0-9]{4}$/;
+/** The replay branch returns an existing donation's reference code on a token
+ * match, so the token has to be unguessable, not merely 36 characters. */
+const SUBMISSION_TOKEN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * A transfer cannot have happened in the future.
+ *
+ * One day of slack, not zero: the server runs in UTC and a donor in Bangkok is
+ * seven hours ahead, so their "today" is already tomorrow here for part of the
+ * day. Refusing that would reject honest submissions every evening.
+ */
+function isFutureTransferDate(value: string): boolean {
+  const limit = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return value > limit;
+}
 
 /**
  * Format alone accepts 2026-13-01 and 2026-02-31, which then print verbatim on
@@ -216,8 +245,9 @@ export function validateAmendPatch(raw: unknown): AmendPatch {
       // The same formats the submit path enforces. amendDonation writes the
       // figures that reach the finance division, and the A4 form prints the
       // transfer date verbatim, so "banana" must not be storable here either.
-      if (key === 'transferDate' && !isRealTransferDate(text as string)) {
-        invalid('วันที่โอนเงินไม่ถูกต้อง');
+      if (key === 'transferDate') {
+        if (!isRealTransferDate(text as string)) invalid('วันที่โอนเงินไม่ถูกต้อง');
+        if (isFutureTransferDate(text as string)) invalid('วันที่โอนเงินเป็นวันในอนาคตไม่ได้');
       }
       if (key === 'transferTime' && !TRANSFER_TIME.test(text as string)) {
         invalid('เวลาที่โอนเงินไม่ถูกต้อง');

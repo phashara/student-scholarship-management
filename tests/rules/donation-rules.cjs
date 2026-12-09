@@ -12,6 +12,32 @@ const { ref, getBytes, uploadBytes } = require('firebase/storage');
 let env;
 let anon, donationAdmin, scholarshipAdmin, admin, dualRole;
 
+/**
+ * assertFails with a label that actually survives.
+ *
+ * assertFails in @firebase/rules-unit-testing takes one argument, so a second
+ * one is accepted and discarded. The loops below run the same assertion over
+ * every role and path, so without this a failure says only "expected request
+ * to fail" and names neither -- the one piece of information needed.
+ */
+async function denied(work, label) {
+  try {
+    await assertFails(work);
+  } catch (error) {
+    error.message = `${label}: ${error.message}`;
+    throw error;
+  }
+}
+
+// Proves the label is carried, so the loops below are worth labelling. It is
+// the wrapper under test here, not a rule.
+test('denied() names what was expected to be refused', async () => {
+  await assert.rejects(
+    denied(getDoc(doc(anon.firestore(), 'public_applications/app1')), 'a readable path'),
+    (error) => error.message.startsWith('a readable path:'),
+  );
+});
+
 const FIRESTORE_PATHS = [
   'donations/d1',
   'donation_tax_details/d1',
@@ -60,8 +86,8 @@ test('nobody can write any donation collection', async () => {
   for (const [name, ctx] of [['anon', anon], ['donation_admin', donationAdmin],
                              ['scholarship_admin', scholarshipAdmin], ['admin', admin]]) {
     for (const path of FIRESTORE_PATHS) {
-      await assertFails(setDoc(doc(ctx.firestore(), path), { x: 1 }));
-      await assertFails(deleteDoc(doc(ctx.firestore(), path)), `${name} delete ${path}`);
+      await denied(setDoc(doc(ctx.firestore(), path), { x: 1 }), `${name} write ${path}`);
+      await denied(deleteDoc(doc(ctx.firestore(), path)), `${name} delete ${path}`);
     }
   }
 });
@@ -186,5 +212,61 @@ test('nobody can write any storage path, including staging_slips', async () => {
     for (const path of [STAGING, SLIP, QR]) {
       await assertFails(uploadBytes(ref(ctx.storage(), path), body));
     }
+  }
+});
+
+// Deferred minors M6 and M7 from Task 7: the collections that predate the
+// donation work had no rules tests at all. The donation changes added shared
+// claim helpers that every match block in this file now calls, so a mistake
+// there reaches the student application data too -- these collections are
+// exactly where that would not be noticed.
+//
+// scholarship_admin is the interesting case: the claim exists and opens the
+// scholarship system, but these blocks require isAdmin(), so it must be
+// refused here just like anyone else.
+test('full applications are closed to everyone but a verified admin', async () => {
+  const path = 'scholarship_applications/app1';
+  await assertFails(getDoc(doc(anon.firestore(), path)));
+  await assertFails(getDoc(doc(donationAdmin.firestore(), path)));
+  await assertFails(getDoc(doc(scholarshipAdmin.firestore(), path)));
+  await assertFails(setDoc(doc(donationAdmin.firestore(), path), { x: 1 }));
+  await assertSucceeds(getDoc(doc(admin.firestore(), path)));
+});
+
+test('an unverified admin claim does not open the applications', async () => {
+  const unverified = env.authenticatedContext('uid-unv', { admin: true });
+  await assertFails(getDoc(doc(unverified.firestore(), 'scholarship_applications/app1')));
+});
+
+test('the public projection is readable by anyone and writable by no donor', async () => {
+  const path = 'public_applications/app1';
+  await assertSucceeds(getDoc(doc(anon.firestore(), path)));
+  await assertFails(setDoc(doc(anon.firestore(), path), { x: 1 }));
+  await assertFails(setDoc(doc(donationAdmin.firestore(), path), { x: 1 }));
+});
+
+test('system_metadata is server-written and admin-read only', async () => {
+  const path = 'system_metadata/state';
+  await assertFails(getDoc(doc(anon.firestore(), path)));
+  await assertFails(getDoc(doc(donationAdmin.firestore(), path)));
+  await assertSucceeds(getDoc(doc(admin.firestore(), path)));
+  // Nobody writes this, the admin included: only the Admin SDK, which
+  // bypasses rules.
+  await assertFails(setDoc(doc(admin.firestore(), path), { x: 1 }));
+});
+
+test('timeline_configs is public to read and refuses a malformed admin write', async () => {
+  const path = 'timeline_configs/c1';
+  await assertSucceeds(getDoc(doc(anon.firestore(), path)));
+  await assertFails(setDoc(doc(anon.firestore(), path), { x: 1 }));
+  await assertFails(setDoc(doc(donationAdmin.firestore(), path), { x: 1 }));
+  // An admin still has to satisfy validTimelineConfig.
+  await assertFails(setDoc(doc(admin.firestore(), path), { nonsense: true }));
+});
+
+test('role claim reservations are closed to every client', async () => {
+  for (const path of ['role_claim_operations/op1', 'role_claim_targets/uid-x']) {
+    await assertFails(getDoc(doc(admin.firestore(), path)));
+    await assertFails(setDoc(doc(admin.firestore(), path), { x: 1 }));
   }
 });

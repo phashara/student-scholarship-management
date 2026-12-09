@@ -27,6 +27,12 @@ export const DonationAdminDashboard: React.FC = () => {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [rows, setRows] = useState<DonationRow[] | null>(null);
   const [funds, setFunds] = useState<AdminFund[]>([]);
+  /**
+   * upsertScholarshipFund is super-admin only, while this dashboard opens for
+   * anyone with donation_admin. Showing the form to someone who cannot save it
+   * means they fill in a fund and lose the work to a permission-denied.
+   */
+  const [canManageFunds, setCanManageFunds] = useState(false);
   const [statusFilter, setStatusFilter] = useState('');
   const [fundFilter, setFundFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +56,15 @@ export const DonationAdminDashboard: React.FC = () => {
   }, [statusFilter, fundFilter]);
 
   useEffect(() => { if (user) reload(); }, [user, reload]);
+
+  useEffect(() => {
+    if (!user) { setCanManageFunds(false); return; }
+    let cancelled = false;
+    user.getIdTokenResult()
+      .then((token) => { if (!cancelled) setCanManageFunds(token.claims.admin === true); })
+      .catch(() => { if (!cancelled) setCanManageFunds(false); });
+    return () => { cancelled = true; };
+  }, [user]);
   useEffect(() => {
     if (!user) return;
     listFundsForAdmin()
@@ -245,7 +260,7 @@ export const DonationAdminDashboard: React.FC = () => {
         </table>
       </div>
 
-      <FundManagementSection />
+      {canManageFunds && <FundManagementSection />}
     </div>
   );
 };

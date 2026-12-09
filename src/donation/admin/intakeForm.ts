@@ -30,6 +30,7 @@ export type IntakeFormData = {
 /** One page is the requirement, so every free-text value is capped before it
  * reaches the layout. A donor who types 300 characters must not be able to
  * push the slip onto a second sheet. */
+const HEADER_MAX = 90;
 const NAME_MAX = 120;
 const ADDRESS_MAX = 170;
 const WISH_MAX = 110;
@@ -88,7 +89,7 @@ export function buildIntakeFormHtml(data: IntakeFormData): string {
 
   const bodyHtml = `
       <h1>แบบฟอร์มรับบริจาคเงิน</h1>
-      <h2>${escapeHtml(data.printHeaderOrgName)} · ปีการศึกษา ${escapeHtml(data.academicYear)}</h2>
+      <h2>${escapeHtml(truncateForPrint(data.printHeaderOrgName, HEADER_MAX))} · ปีการศึกษา ${escapeHtml(data.academicYear)}</h2>
 
       <table class="kv">
         <tr><th>รหัสอ้างอิง</th><td class="mono">${escapeHtml(data.referenceCode)}</td></tr>
