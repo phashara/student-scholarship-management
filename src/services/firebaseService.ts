@@ -9,9 +9,10 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { buildApplicationUpdate } from '../utils/applicationUpdate';
 import { validateSubmissionSize } from '../utils/applicationSubmission';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { ScholarshipApplication, TimelineConfig } from '../types';
+import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest } from '../types';
 import {
   DEFAULT_TIMELINE_CONFIG,
   loadApplications as loadLocalApplications,
@@ -199,11 +200,22 @@ export async function submitApplicationOnline(app: ScholarshipApplication): Prom
 
 // Staff updates keep the existing application ID. New submissions use the
 // callable above and must never enter this update path.
-export async function saveApplicationOnline(app: ScholarshipApplication): Promise<void> {
-  const cleanData = sanitizeForFirestore(app);
-  const result = await httpsCallable<{ application: Record<string, unknown> }, { application: ScholarshipApplication }>(functions, 'updateApplication')({ application: cleanData });
-  const saved = result.data.application;
-  saveLocalApplication({ ...app, updatedAt: String(saved.updatedAt || new Date().toISOString()) });
+export async function saveApplicationOnline(app: ScholarshipApplication, original?: ScholarshipApplication): Promise<ScholarshipApplication> {
+  const request = buildApplicationUpdate(app, original);
+  const result = await httpsCallable<ApplicationUpdateRequest, { application: ScholarshipApplication }>(functions, 'updateApplication')(request);
+  const saved = result.data?.application;
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved) ||
+      typeof saved.id !== 'string' || normalizeApplicationId(saved.id) !== normalizeApplicationId(app.id) ||
+      saved.studentId !== request.expectedStudentId || saved.academicYear !== (original?.academicYear ?? app.academicYear) ||
+      typeof saved.updatedAt !== 'string' || !saved.updatedAt ||
+      request.clearFields.some(key => Object.hasOwn(saved, key)) ||
+      Object.entries(request.changes).some(([key, value]) => JSON.stringify((saved as unknown as Record<string, unknown>)[key]) !== JSON.stringify(value))) {
+    throw new Error('ยังยืนยันข้อมูลที่แก้ไขจากระบบไม่ได้ กรุณารีเฟรชแล้วตรวจสอบอีกครั้ง');
+  }
+  const confirmed = { ...saved, id: normalizeApplicationId(saved.id) };
+  try { saveLocalApplication(confirmed); }
+  catch (error) { console.warn('Application saved on server; local cache could not be updated:', error); }
+  return confirmed;
 }
 
 /**
