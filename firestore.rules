@@ -96,20 +96,10 @@ service cloud.firestore {
     // which run their writes and their audit records in one transaction. A
     // client that could write here could also skip the audit.
     //
-    // TODO(rebase): delete these two helpers once Codex's Phase 0 lands its
-    // multi-claim granting function, which owns them (see spec section 9.1).
-    function isDonationAdmin() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && (request.auth.token.donation_admin == true || request.auth.token.admin == true);
-    }
-
-    function isScholarshipAdmin() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && (request.auth.token.scholarship_admin == true || request.auth.token.admin == true);
-    }
-
+    // isDonationAdmin() and isScholarshipAdmin() are defined once at the top of
+    // this file by Phase 0 C1. Theirs use token.get(key, false), which denies a
+    // missing claim instead of erroring on it -- strictly safer than the local
+    // copies this block used to carry.
     match /donations/{donationId} {
       allow read: if isDonationAdmin();
       allow write: if false;
