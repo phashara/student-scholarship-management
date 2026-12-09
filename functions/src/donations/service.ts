@@ -1,7 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { validateDonationSubmission } from './validation.js';
+import { validateDonationSubmission, validateAmendPatch } from './validation.js';
 import { detectSlipImageType, sha256Hex } from './slip.js';
 import { formatReferenceCode, generateRandomPart } from './referenceCode.js';
 import { amountToThaiText } from './amountText.js';
@@ -15,6 +15,13 @@ export type Actor = {
   /** The caller's custom claims, straight off the verified ID token. */
   claims?: Record<string, unknown> | null;
 };
+
+/** Amendable fields that live in donation_tax_details rather than on the
+ * donation itself. Everything else the validator allows belongs to the
+ * donation document. */
+const TAX_PATCH_FIELDS = new Set([
+  'entityType', 'taxReceiptName', 'receiptDeliveryAddress', 'phone', 'deliveryPreference',
+]);
 
 /** The fields staff may see. An allowlist, so a later schema addition to
  * donation_tax_details does not silently widen what the callable hands out. */
@@ -352,7 +359,176 @@ export function createDonationService(deps: DonationServiceDeps) {
     });
   }
 
-  return { submit, getTaxDetails, updateWorkflowStatus };
+  /**
+   * Corrects a recorded donation, leaving a trail of what changed.
+   *
+   * One donation_amendments document per field actually changed -- a field
+   * patched to the value it already holds records nothing, so the trail stays
+   * a record of corrections rather than of button presses. The trail is
+   * `read: if false` and served by a callable, because oldValue/newValue echo
+   * the receipt fields that donation_tax_details exists to protect (spec 13.1).
+   *
+   * An amount change moves the fund only while the donation is counted, by the
+   * delta, never by recomputing the balance (spec 7.6).
+   */
+  async function amend(
+    actor: Actor,
+    input: { donationId?: unknown; patch?: unknown; reason?: unknown },
+  ): Promise<{ amendmentCount: number; fundTotalConfirmedAmount: number }> {
+    requireDonationAdmin(actor);
+    const donationId = requireDonationId(input?.donationId);
+    if (!input?.patch || typeof input.patch !== 'object' || Array.isArray(input.patch)) {
+      throw new HttpsError('invalid-argument', 'ไม่พบข้อมูลที่จะแก้ไข');
+    }
+
+    // The validator builds its result from an allowlist, so workflowStatus,
+    // isCountedInFundPool, taxId, taxTrack, fundId, the slip fields and the
+    // reference code cannot arrive here however they are spelled.
+    const validated = validateAmendPatch({
+      ...(input.patch as Record<string, unknown>),
+      reason: input?.reason,
+    });
+    const { reason, ...fields } = validated;
+
+    const donationRef = db.doc(`donations/${donationId}`);
+    const taxRef = db.doc(`donation_tax_details/${donationId}`);
+
+    return db.runTransaction(async (tx) => {
+      const donationSnap = await tx.get(donationRef);
+      if (!donationSnap.exists) throw new HttpsError('not-found', 'ไม่พบรายการบริจาคนี้');
+      const donation = donationSnap.data() as DocumentData;
+
+      const touchesTax = Object.keys(fields).some((key) => TAX_PATCH_FIELDS.has(key));
+      const taxData = touchesTax
+        ? ((await tx.get(taxRef)).data() as DocumentData | undefined)
+        : undefined;
+      if (touchesTax && !taxData) {
+        throw new HttpsError('failed-precondition', 'รายการนี้ไม่มีข้อมูลสำหรับออกใบเสร็จให้แก้');
+      }
+
+      const oldAmount = Number(donation.amountSatang);
+      const newAmount = fields.amountSatang === undefined ? oldAmount : Number(fields.amountSatang);
+      const counted = donation.isCountedInFundPool === true;
+      const amountMoves = newAmount !== oldAmount && counted;
+
+      const fundRef = db.doc(`scholarship_funds/${String(donation.fundId)}`);
+      const fundSnap = amountMoves ? await tx.get(fundRef) : undefined;
+      if (amountMoves && !fundSnap?.exists) {
+        throw new HttpsError('failed-precondition', 'ไม่พบกองทุนของรายการนี้ จึงปรับยอดไม่ได้');
+      }
+
+      const donationPatch: Record<string, unknown> = {};
+      const taxPatch: Record<string, unknown> = {};
+      const records: { fieldPath: string; oldValue: unknown; newValue: unknown }[] = [];
+
+      for (const [key, value] of Object.entries(fields)) {
+        const isTax = TAX_PATCH_FIELDS.has(key);
+        const current = isTax ? taxData?.[key] : donation[key];
+        if (current === value) continue;
+        records.push({
+          // The staff-facing name, so the trail reads the way the form does.
+          fieldPath: key === 'amountSatang' ? 'amount' : key,
+          oldValue: current === undefined ? null : current,
+          newValue: value,
+        });
+        if (isTax) taxPatch[key] = value;
+        else donationPatch[key] = value;
+      }
+
+      const amendmentCount = Number(donation.amendmentCount || 0);
+      if (records.length === 0) {
+        return {
+          amendmentCount,
+          fundTotalConfirmedAmount: Number((await tx.get(fundRef)).get('totalConfirmedAmount') || 0),
+        };
+      }
+
+      if (donationPatch.amountSatang !== undefined) {
+        // Stored, so the printed form and the donor's slip never disagree.
+        donationPatch.amountThaiText = amountToThaiText(newAmount);
+      }
+      donationPatch.amendmentCount = FieldValue.increment(records.length);
+      donationPatch.updatedAt = FieldValue.serverTimestamp();
+      tx.update(donationRef, donationPatch);
+
+      if (Object.keys(taxPatch).length > 0) {
+        tx.update(taxRef, { ...taxPatch, updatedAt: FieldValue.serverTimestamp() });
+      }
+
+      if (amountMoves) {
+        tx.update(fundRef, {
+          totalConfirmedAmount: FieldValue.increment(newAmount - oldAmount),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      for (const record of records) {
+        tx.create(db.collection('donation_amendments').doc(), {
+          donationId,
+          fieldPath: record.fieldPath,
+          oldValue: record.oldValue,
+          newValue: record.newValue,
+          reason,
+          amendedByUid: actor.uid ?? null,
+          amendedByEmail: actor.email ?? null,
+          amendedAt: FieldValue.serverTimestamp(),
+        });
+        writeDonationAudit(db, tx, {
+          action: 'amend_donation',
+          target: donationId,
+          actorUid: actor.uid,
+          actorEmail: actor.email,
+          fieldPath: record.fieldPath,
+          reason,
+        });
+      }
+
+      return {
+        amendmentCount: amendmentCount + records.length,
+        fundTotalConfirmedAmount:
+          Number(fundSnap?.get('totalConfirmedAmount') || 0) + (amountMoves ? newAmount - oldAmount : 0),
+      };
+    });
+  }
+
+  /**
+   * Frees a slip fingerprint so the donor can submit the same transfer again.
+   *
+   * Needed because the dedup is deliberately strict: a donor who mistyped
+   * something and had their submission rejected would otherwise be unable to
+   * resubmit with the only slip they have. Staff-only, reason required, audited
+   * -- it is the one operation that reopens a closed door.
+   */
+  async function releaseSlipHash(
+    actor: Actor,
+    input: { donationId?: unknown; reason?: unknown },
+  ): Promise<{ released: true }> {
+    requireDonationAdmin(actor);
+    const donationId = requireDonationId(input?.donationId);
+    const reason = optionalLine(input?.reason, 500, 'เหตุผลในการปลดล็อกสลิป');
+    if (!reason) throw new HttpsError('invalid-argument', 'ต้องระบุเหตุผลในการปลดล็อกสลิป');
+
+    const donationRef = db.doc(`donations/${donationId}`);
+
+    return db.runTransaction(async (tx) => {
+      const donationSnap = await tx.get(donationRef);
+      if (!donationSnap.exists) throw new HttpsError('not-found', 'ไม่พบรายการบริจาคนี้');
+      const slipHash = String(donationSnap.get('slipSha256') || '');
+      if (slipHash) tx.delete(db.doc(`used_slip_hashes/${slipHash}`));
+
+      writeDonationAudit(db, tx, {
+        action: 'release_slip_hash',
+        target: donationId,
+        actorUid: actor.uid,
+        actorEmail: actor.email,
+        reason,
+      });
+
+      return { released: true as const };
+    });
+  }
+
+  return { submit, getTaxDetails, updateWorkflowStatus, amend, releaseSlipHash };
 }
 
 export type DonationService = ReturnType<typeof createDonationService>;

@@ -186,3 +186,42 @@ export const updateDonationWorkflowStatus = onCall(
     );
   },
 );
+
+const staffActor = (request: { auth?: { uid: string; token?: Record<string, unknown> } }) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'ต้องเข้าสู่ระบบก่อน');
+  return {
+    uid: request.auth.uid,
+    email: typeof request.auth.token?.email === 'string' ? request.auth.token.email : null,
+    claims: request.auth.token as Record<string, unknown>,
+  };
+};
+
+export const amendDonation = onCall(
+  { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    const actor = staffActor(request);
+    await enforceDonationRateLimit(request, 'amend', 300, 60 * 60 * 1000);
+    return service().amend(actor, {
+      donationId: request.data?.donationId,
+      patch: request.data?.patch,
+      reason: request.data?.reason,
+    });
+  },
+);
+
+/**
+ * Reopens the slip dedup for one donation. Rate limited harder than the rest:
+ * it is the only call that lets a previously used slip through again, so a
+ * compromised staff session should not be able to clear them in bulk.
+ */
+export const releaseSlipHash = onCall(
+  { region, maxInstances: 2, invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    const actor = staffActor(request);
+    await enforceDonationRateLimit(request, 'release_slip', 20, 60 * 60 * 1000);
+    return service().releaseSlipHash(actor, {
+      donationId: request.data?.donationId,
+      reason: request.data?.reason,
+    });
+  },
+);
