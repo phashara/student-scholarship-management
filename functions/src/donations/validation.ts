@@ -1,0 +1,208 @@
+import { HttpsError } from 'firebase-functions/v2/https';
+
+function invalid(message: string): never {
+  throw new HttpsError('invalid-argument', message);
+}
+
+/** Smallest and largest accepted donation, in satang. */
+const MIN_AMOUNT_SATANG = 1;
+const MAX_AMOUNT_SATANG = 10_000_000_000; // 100,000,000.00 baht
+
+const TAX_TRACKS = new Set(['tax_deduction', 'no_tax_deduction']);
+const ENTITY_TYPES = new Set(['individual', 'juristic']);
+const DELIVERY_PREFERENCES = new Set(['postal', 'pickup', 'email']);
+
+/**
+ * Thai 13-digit taxpayer / national id. The first twelve digits are weighted
+ * 13 down to 2; the thirteenth is (11 - sum % 11) % 10. A number whose digits
+ * are all identical passes that arithmetic but is never a real id, so it is
+ * rejected explicitly.
+ */
+export function validateThaiTaxId(value: unknown): string {
+  if (typeof value !== 'string') invalid('เลขผู้เสียภาษีไม่ถูกต้อง');
+  const digits = value.replace(/[\s-]/g, '');
+  if (!/^[0-9]{13}$/.test(digits)) invalid('เลขผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก');
+  if (/^(.)\1{12}$/.test(digits)) invalid('เลขผู้เสียภาษีไม่ถูกต้อง');
+  let sum = 0;
+  for (let i = 0; i < 12; i += 1) sum += Number(digits[i]) * (13 - i);
+  if ((11 - (sum % 11)) % 10 !== Number(digits[12])) invalid('เลขผู้เสียภาษีไม่ถูกต้อง');
+  return digits;
+}
+
+/**
+ * Accepts a baht amount as a number or a string (commas allowed, since that is
+ * what people type) and returns satang as an integer. Money is carried in
+ * satang everywhere downstream so no float ever reaches the fund balance.
+ */
+export function parseAmount(value: unknown): number {
+  if (typeof value !== 'string' && typeof value !== 'number') invalid('จำนวนเงินไม่ถูกต้อง');
+  const text = String(value).replace(/,/g, '').trim();
+  if (!/^[0-9]+(\.[0-9]{1,2})?$/.test(text)) invalid('จำนวนเงินต้องเป็นตัวเลข ทศนิยมไม่เกิน 2 ตำแหน่ง');
+  const [baht, fraction = ''] = text.split('.');
+  const satang = Number(baht) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!Number.isSafeInteger(satang)) invalid('จำนวนเงินเกินช่วงที่รับได้');
+  if (satang < MIN_AMOUNT_SATANG) invalid('จำนวนเงินต้องมากกว่า 0');
+  if (satang > MAX_AMOUNT_SATANG) invalid('จำนวนเงินเกินช่วงที่รับได้');
+  return satang;
+}
+
+function requiredText(raw: Record<string, unknown>, key: string, max: number, label: string): string {
+  const field = raw[key];
+  if (typeof field !== 'string' || field.trim().length === 0 || field.length > max) invalid(`${label}ไม่ถูกต้อง`);
+  return (field as string).trim();
+}
+
+function optionalText(raw: Record<string, unknown>, key: string, max: number, label: string): string | undefined {
+  const field = raw[key];
+  if (field === undefined || field === null || field === '') return undefined;
+  if (typeof field !== 'string' || field.length > max) invalid(`${label}ไม่ถูกต้อง`);
+  return field.trim();
+}
+
+function pickEnum(value: unknown, allowed: Set<string>, label: string): string {
+  if (typeof value !== 'string' || !allowed.has(value)) invalid(`${label}ไม่ถูกต้อง`);
+  return value;
+}
+
+export type TaxDetails = {
+  entityType: string;
+  taxReceiptName: string;
+  taxId: string;
+  receiptDeliveryAddress: string;
+  phone: string;
+  deliveryPreference: string;
+};
+
+export type ValidatedDonation = {
+  fundId: string;
+  academicYear: string;
+  taxTrack: string;
+  donorDisplayName: string;
+  isAnonymousPublic: boolean;
+  donorEmail?: string;
+  donorPhone?: string;
+  alumniNote?: string;
+  wishMessage?: string;
+  amountSatang: number;
+  transferDate: string;
+  transferTime: string;
+  submissionToken: string;
+  pdpaConsent: true;
+  taxDetails?: TaxDetails;
+};
+
+function validateTaxDetails(value: unknown): TaxDetails {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('ข้อมูลสำหรับออกใบเสร็จไม่ครบ');
+  const raw = value as Record<string, unknown>;
+  return {
+    entityType: pickEnum(raw.entityType, ENTITY_TYPES, 'ประเภทผู้บริจาค'),
+    taxReceiptName: requiredText(raw, 'taxReceiptName', 300, 'ชื่อสำหรับออกใบเสร็จ'),
+    taxId: validateThaiTaxId(raw.taxId),
+    receiptDeliveryAddress: requiredText(raw, 'receiptDeliveryAddress', 1000, 'ที่อยู่สำหรับรับเอกสาร'),
+    phone: requiredText(raw, 'phone', 30, 'หมายเลขโทรศัพท์'),
+    deliveryPreference: pickEnum(raw.deliveryPreference, DELIVERY_PREFERENCES, 'ช่องทางรับเอกสาร'),
+  };
+}
+
+/**
+ * Builds a fresh object from known fields only. The input is never spread, so a
+ * caller cannot smuggle in `workflowStatus`, `isCountedInFundPool` or any other
+ * server-owned field.
+ */
+export function validateDonationSubmission(raw: unknown): ValidatedDonation {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid('ไม่พบข้อมูลการบริจาค');
+  const input = raw as Record<string, unknown>;
+
+  const taxTrack = pickEnum(input.taxTrack, TAX_TRACKS, 'ความต้องการใบเสร็จลดหย่อนภาษี');
+  if (input.pdpaConsent !== true) invalid('ต้องยินยอมให้จัดเก็บข้อมูลส่วนบุคคลก่อนบันทึกการบริจาค');
+  if (typeof input.isAnonymousPublic !== 'boolean') invalid('การเลือกไม่ประสงค์ออกนามไม่ถูกต้อง');
+  if (typeof input.submissionToken !== 'string' || !/^[0-9a-f-]{36}$/.test(input.submissionToken)) {
+    invalid('รหัสยืนยันการบริจาคไม่ถูกต้อง');
+  }
+  if (typeof input.transferDate !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(input.transferDate)) {
+    invalid('วันที่โอนเงินไม่ถูกต้อง');
+  }
+  if (typeof input.transferTime !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(input.transferTime)) {
+    invalid('เวลาที่โอนเงินไม่ถูกต้อง');
+  }
+
+  let taxDetails: TaxDetails | undefined;
+  if (taxTrack === 'tax_deduction') {
+    taxDetails = validateTaxDetails(input.taxDetails);
+    if (optionalText(input, 'donorPhone', 30, 'หมายเลขโทรศัพท์') === undefined) {
+      invalid('ผู้ขอลดหย่อนภาษีต้องระบุหมายเลขโทรศัพท์');
+    }
+  } else if (input.taxDetails !== undefined && input.taxDetails !== null) {
+    invalid('ผู้บริจาคที่ไม่ประสงค์ขอลดหย่อนภาษี ต้องไม่ส่งข้อมูลภาษีมาด้วย');
+  }
+
+  return {
+    fundId: requiredText(input, 'fundId', 128, 'กองทุน'),
+    academicYear: requiredText(input, 'academicYear', 10, 'ปีการศึกษา'),
+    taxTrack,
+    donorDisplayName: requiredText(input, 'donorDisplayName', 200, 'ชื่อผู้บริจาค'),
+    isAnonymousPublic: input.isAnonymousPublic,
+    donorEmail: optionalText(input, 'donorEmail', 254, 'อีเมล'),
+    donorPhone: optionalText(input, 'donorPhone', 30, 'หมายเลขโทรศัพท์'),
+    alumniNote: optionalText(input, 'alumniNote', 500, 'ข้อมูลศิษย์เก่า'),
+    wishMessage: optionalText(input, 'wishMessage', 1000, 'ข้อความอวยพร'),
+    amountSatang: parseAmount(input.amount),
+    transferDate: input.transferDate,
+    transferTime: input.transferTime,
+    submissionToken: input.submissionToken,
+    pdpaConsent: true,
+    taxDetails,
+  };
+}
+
+/**
+ * Fields staff may correct after reading the slip (spec 7.6). `taxTrack`,
+ * `taxId`, `fundId` and the slip fields are deliberately absent: changing a
+ * track moves data across collections and changes the consent the donor gave,
+ * so those cases go back to the donor instead.
+ */
+const AMENDABLE_TEXT: Record<string, number> = {
+  transferDate: 10, transferTime: 5, donorDisplayName: 200, donorEmail: 254,
+  donorPhone: 30, staffNotes: 2000, taxReceiptName: 300,
+  receiptDeliveryAddress: 1000, phone: 30,
+};
+const AMENDABLE_ENUM: Record<string, Set<string>> = {
+  entityType: ENTITY_TYPES,
+  deliveryPreference: DELIVERY_PREFERENCES,
+};
+
+export type AmendPatch = Record<string, unknown> & { reason: string };
+
+export function validateAmendPatch(raw: unknown): AmendPatch {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid('ไม่พบข้อมูลที่จะแก้ไข');
+  const input = raw as Record<string, unknown>;
+
+  const reason = requiredText(input, 'reason', 500, 'เหตุผลในการแก้ไข');
+  const patch: Record<string, unknown> = { reason };
+  let changed = 0;
+
+  for (const key of Object.keys(input)) {
+    if (key === 'reason') continue;
+    if (key === 'amount') {
+      patch.amountSatang = parseAmount(input.amount);
+      changed += 1;
+      continue;
+    }
+    if (AMENDABLE_ENUM[key] !== undefined) {
+      patch[key] = pickEnum(input[key], AMENDABLE_ENUM[key], key);
+      changed += 1;
+      continue;
+    }
+    if (AMENDABLE_TEXT[key] !== undefined) {
+      const text = optionalText(input, key, AMENDABLE_TEXT[key], key);
+      if (text === undefined) invalid(`ค่าใหม่ของ ${key} ว่างไม่ได้`);
+      patch[key] = text;
+      changed += 1;
+      continue;
+    }
+    invalid(`ไม่อนุญาตให้แก้ไขฟิลด์ ${key}`);
+  }
+
+  if (changed === 0) invalid('ไม่มีฟิลด์ใดถูกแก้ไข');
+  return patch as AmendPatch;
+}
