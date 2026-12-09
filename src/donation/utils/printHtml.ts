@@ -56,11 +56,17 @@ const BASE_CSS = `
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  html, body { margin: 0; padding: 0; }
+  html, body { margin: 0; }
   body {
     font-family: 'Sarabun', 'Prompt', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 9pt;
-    line-height: 1.35;
+    /* Thai stacks vowels above and tone marks above those, so 1.35 clips the
+       top of a line that carries both. */
+    line-height: 1.55;
+    /* On screen and in a preview there is no @page margin, so without this the
+       first line's tone marks are cut off at the top of the frame. Print uses
+       the @page margin instead, below. */
+    padding: 10mm;
     color: #1c1c1e;
     background: #ffffff;
   }
@@ -74,8 +80,14 @@ const BASE_CSS = `
   .boxes { letter-spacing: 2pt; font-family: 'Courier New', monospace; }
   .slip { display: block; margin: 6pt auto 0; max-width: 100%; max-height: 125mm; object-fit: contain; }
   .signature { margin-top: 10pt; }
+  h1, h2 { line-height: 1.4; }
   @page { size: A4 portrait; margin: 10mm; }
-  @media print { .no-print { display: none !important; } }
+  @media print {
+    .no-print { display: none !important; }
+    /* @page owns the margin when printing; keeping the padding too would
+       double it and push a full sheet onto a second page. */
+    body { padding: 0; }
+  }
 `;
 
 /**

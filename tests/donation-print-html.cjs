@@ -4,12 +4,13 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const { stripTypeScriptTypes } = require('node:module');
 
-function loadTs(path, names) {
+function loadTs(path, names, _imports = {}, globals = {}) {
   const source = stripTypeScriptTypes(fs.readFileSync(path, 'utf8'))
     .replace(/import[\s\S]*?from ['"][^'"]+['"];?/g, '')
     .replace(/export /g, '');
   return vm.runInNewContext(source + '\n({' + names.join(',') + '})', {
     console, Error, Set, Map, Object, Array, RegExp, JSON, Number, String, Math, Boolean, Promise,
+    Date, ...globals,
   });
 }
 
@@ -53,4 +54,79 @@ test('truncateForPrint caps long values and leaves short ones alone', () => {
 test('zero-width and bidi control characters are stripped', () => {
   assert.equal(p.escapeHtml('ก​ข‮ค'), 'กขค');
   assert.equal(p.escapeHtml('﻿ก⁦ข⁩'), 'กข');
+});
+
+// The printed slip is the only thing a donor takes away (spec 6.2), so it is
+// built by a module that can be rendered and checked without a browser. The
+// loader strips imports, so printHtml's helpers are injected as globals.
+const printHtml = loadTs('src/donation/utils/printHtml.ts',
+  ['buildPrintDocument', 'escapeHtml', 'truncateForPrint']);
+const slip = loadTs('src/donation/utils/thankYouSlip.ts',
+  ['buildThankYouSlipHtml', 'thankYouSlipRows'], {}, printHtml);
+
+const slipData = () => ({
+  referenceCode: 'DN-2569-0001-7KQ2',
+  fundTitle: 'กองทุนเพื่อนิสิตขาดแคลน',
+  donorDisplayName: 'นายทดสอบ ใจดี',
+  amountBahtText: '1,500.50 บาท',
+  amountThaiText: 'หนึ่งพันห้าร้อยบาทห้าสิบสตางค์',
+  transferDate: '2026-12-09',
+  transferTime: '13:45',
+  academicYear: '2569',
+  printedAt: '9 ธ.ค. 2569 13:50',
+});
+
+test('the thank-you slip shows the reference code and both amount forms', () => {
+  const html = slip.buildThankYouSlipHtml(slipData());
+  for (const needle of ['DN-2569-0001-7KQ2', '1,500.50 บาท',
+    'หนึ่งพันห้าร้อยบาทห้าสิบสตางค์', 'กองทุนเพื่อนิสิตขาดแคลน', '2026-12-09']) {
+    assert.ok(html.includes(needle), needle);
+  }
+});
+
+// spec 4: a donor who walks away with nothing is a failure of the feature, and
+// email was removed deliberately, so the sheet has to say so itself.
+test('the printed slip states that no email is sent and nothing can be looked up later', () => {
+  const html = slip.buildThankYouSlipHtml(slipData());
+  assert.ok(html.includes('ไม่ได้ส่งอีเมล'));
+  assert.ok(html.includes('ไม่มีหน้าค้นหาย้อนหลัง'));
+  assert.ok(html.includes('ไม่ใช่ใบเสร็จรับเงิน'));
+});
+
+test('the printed slip carries no taxpayer id and no receipt address', () => {
+  const html = slip.buildThankYouSlipHtml({
+    ...slipData(),
+    donorDisplayName: 'นายทดสอบ ใจดี',
+  });
+  assert.equal(html.includes('1234567890121'), false);
+  assert.equal(/ที่อยู่สำหรับรับเอกสาร|เลขประจำตัวผู้เสียภาษี/.test(html), false);
+  // Spread to re-home the array: one built inside the node:vm realm carries
+  // that realm's Array.prototype and deepEqual would reject it.
+  assert.deepEqual(
+    [...slip.thankYouSlipRows(slipData()).map((r) => r[0])],
+    ['รหัสอ้างอิง', 'กองทุน', 'ชื่อผู้บริจาค', 'จำนวนเงิน', 'จำนวนเงิน (ตัวอักษร)',
+     'วันเวลาที่โอน', 'ปีการศึกษา']);
+});
+
+test('a hostile fund title cannot inject markup into the printed slip', () => {
+  const html = slip.buildThankYouSlipHtml({
+    ...slipData(),
+    fundTitle: '</table><script>alert(1)</script>',
+    donorDisplayName: '"><img src=x onerror=alert(1)>',
+  });
+  // The payload survives as inert text -- that is the point. What must not
+  // survive is any unescaped tag or attribute delimiter.
+  assert.equal(html.includes('<script>'), false);
+  assert.equal(html.includes('<img'), false);
+  assert.equal(/<td>[^<]*"/.test(html), false, 'an unescaped quote reached a cell');
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  // The closing </table> in the payload must not have broken the table out.
+  assert.equal(html.split('</table>').length - 1, 1);
+});
+
+test('the printed slip is A4 portrait and uses no oklch colour', () => {
+  const html = slip.buildThankYouSlipHtml(slipData());
+  assert.ok(html.includes('size: A4 portrait'));
+  assert.equal(html.includes('oklch'), false);
 });
