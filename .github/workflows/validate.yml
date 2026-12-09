@@ -15,7 +15,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci || npm install --legacy-peer-deps
+      - run: npm ci
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm --prefix functions ci
+      - run: npm --prefix functions run build
       - run: node --test tests/*.cjs
       - run: npm run lint
       - run: npm run build
+      - run: npm run test:phase0:emulator

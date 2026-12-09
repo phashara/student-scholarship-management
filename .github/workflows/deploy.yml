@@ -32,7 +32,19 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm ci || npm install --legacy-peer-deps
+        run: npm ci
+
+      - name: Setup Java for Firestore emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Functions dependencies
+        run: npm --prefix functions ci
+
+      - name: Build Functions
+        run: npm --prefix functions run build
 
       - name: Test submission and deletion safety
         run: node --test tests/*.cjs
@@ -42,6 +54,9 @@ jobs:
 
       - name: Build project
         run: npm run build
+
+      - name: Test Firestore rules and role contention
+        run: npm run test:phase0:emulator
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
