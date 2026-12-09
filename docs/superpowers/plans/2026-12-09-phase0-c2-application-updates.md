@@ -59,11 +59,15 @@ Files: ReviewerDashboard.tsx, AdminEditApplicantModal.tsx, ItemizedScoreModal.ts
 
 ## Task 5: Final review, evidence and integration
 
-- [ ] Run npm run lint, npm run build, npm --prefix functions run build, node --test tests/*.cjs, npm run test:phase0:emulator and git diff --check on the final diff.
-- [ ] Dispatch one independent whole-branch reviewer with spec/plan and Review Focus. Fix Critical/Important findings in one RED→GREEN pass, rerun affected/full checks; record any minors/rulings.
-- [ ] Record C1 PR/merge and Claude notification, local bootstrap configuration and live AppCheck findings in a handoff without secrets. Ensure ignored Functions environment file remains untracked.
-- [ ] Commit, push/open C2 PR and inspect CI. User's requested merge is explicitly for C1; deliver C2 as reviewable PR unless subsequent instructions authorize its integration. Keep checkout attached and preserve unrelated documents.
+- [x] Run npm run lint, npm run build, npm --prefix functions run build, node --test tests/*.cjs, npm run test:phase0:emulator and git diff --check on the final diff.
+- [x] Dispatch one independent whole-branch reviewer with spec/plan and Review Focus. Fix Critical/Important findings in one RED→GREEN pass, rerun affected/full checks; record any minors/rulings.
+- [x] Record C1 PR/merge and Claude notification, local bootstrap configuration and live AppCheck findings in a handoff without secrets. Ensure ignored Functions environment file remains untracked.
+- [x] Commit, push/open C2 PR and inspect CI. User's requested merge is explicitly for C1; deliver C2 as reviewable PR unless subsequent instructions authorize its integration. Keep checkout attached and preserve unrelated documents.
 
 ## Pre-flight
 
 Task1 field contract is consumed by Tasks2/3; Task2 returned authoritative record is consumed by Task3; Task3 Promise return/throw semantics are consumed by Task4. Preserve the existing124 baseline tests. User's explicit implementation instruction supplies the execution method and scope; settle routine details in the ledger, not another approval round.
+
+## Delivery evidence
+
+C2 is open as Draft PR #13: https://github.com/phashara/student-scholarship-management/pull/13. Local final root167/167, real emulator13/13, lint and both builds pass. One independent review and one RED→GREEN fix pass completed; compatibility ruling and three deferred minors are in docs/phase0-c2-handoff.md. Hosted CI is tracked on the PR; the draft gate requires separate backend deployment before frontend release. C1 is already merged and Claude has received both handoffs.
