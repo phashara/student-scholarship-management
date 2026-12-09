@@ -174,3 +174,5 @@ export const backfillPublicApplications = onCall({ region, maxInstances: 1, time
   // requires explicit year/count confirmation and never deletes private data.
   return createApplicationVisibilityService({ db }).backfill(actor, request.data ?? {});
 });
+
+export * from './donations/index.js';

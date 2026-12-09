@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// Three zones, deliberately separate prefixes rather than one relaxed rule.
+//
+// Writes are denied everywhere, for everyone, always. Slips arrive through a
+// short-lived v4 signed URL issued by createSlipUploadUrl, and the QR image
+// through createFundQrUploadUrl; both are server-side and neither is governed
+// by these rules.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // token.get(key, false), not token.key: reading a claim the account does
+    // not carry raises "Property is undefined on object" at evaluation time
+    // rather than denying, which turns a routine denial into a rules runtime
+    // error. firestore.rules already uses this form.
+    function isDonationAdmin() {
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && (request.auth.token.get('donation_admin', false) == true
+          || request.auth.token.get('admin', false) == true);
+    }
+
+    // Fund QR codes shown on the public /donate/ page, where the donor has not
+    // signed in. Public by necessity, which is exactly why these do not share a
+    // prefix with the slips.
+    match /public_fund_assets/{assetPath=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Holding area between the signed-URL upload and submitDonation's magic-byte
+    // and hash checks. Unreadable: the bytes here have not been validated yet,
+    // and the path is a bearer token.
+    match /staging_slips/{stagingPath=**} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    // Verified transfer slips. These show the donor's bank account and name, so
+    // scholarship_admin -- who screens students and allocates funds -- must not
+    // reach them.
+    match /donation_slips/{slipPath=**} {
+      allow read: if isDonationAdmin();
+      allow write: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

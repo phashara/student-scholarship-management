@@ -106,6 +106,73 @@ service cloud.firestore {
         && (!('version' in data) || (data.version is string && data.version.size() <= 50));
     }
 
+    // ---- Donation system (Phase 2A) ----------------------------------------
+    // Every collection below is write-protected unconditionally: donations are
+    // created and changed only by the callables in functions/src/donations/,
+    // which run their writes and their audit records in one transaction. A
+    // client that could write here could also skip the audit.
+    //
+    // isDonationAdmin() and isScholarshipAdmin() are defined once at the top of
+    // this file by Phase 0 C1. Theirs use token.get(key, false), which denies a
+    // missing claim instead of erroring on it -- strictly safer than the local
+    // copies this block used to carry.
+    match /donations/{donationId} {
+      allow read: if isDonationAdmin();
+      allow write: if false;
+    }
+
+    // The 13-digit taxpayer id and the receipt delivery address live here, and
+    // nothing reads this collection directly -- not even an admin. The only way
+    // in is the getDonationTaxDetails callable, which writes an audit record in
+    // the same transaction as the read. A readable collection would make that
+    // audit advisory: a donation_admin could read with the SDK and never call
+    // the logger. donation_amendments below is closed for the same reason --
+    // locking this collection alone is not enough while the trail echoes the
+    // same fields.
+    match /donation_tax_details/{donationId} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    match /scholarship_funds/{fundId} {
+      allow read: if isDonationAdmin() || isScholarshipAdmin();
+      allow write: if false;
+    }
+
+    // Slip fingerprints. Readable by nobody: exposing them would let someone
+    // test whether a given transfer slip has already been submitted.
+    match /used_slip_hashes/{slipHash} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    // The trail stores oldValue/newValue for every amended field, and the
+    // amendable set includes taxReceiptName, receiptDeliveryAddress and phone
+    // (functions/src/donations/validation.ts). Leaving this readable would be a
+    // second, unaudited door to the same receipt data that
+    // donation_tax_details is locked down to protect -- the exact bypass spec
+    // 6.4 rejected. Served by an audited callable instead.
+    match /donation_amendments/{amendmentId} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    // Narrower than scholarship_admin on purpose: 2A defines no schema for this
+    // collection (spec 7.2), so if 2B adds a donationId or a donor name the
+    // grant must be widened deliberately, with a test, rather than inherited.
+    match /fund_allocations/{allocationId} {
+      allow read: if isDonationAdmin();
+      allow write: if false;
+    }
+
+    // Public progress figures only: fund title, target, total raised, donor
+    // count. No donor names, no per-donation amounts, no wish messages
+    // (spec section 7.10).
+    match /public_fund_summaries/{fundId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

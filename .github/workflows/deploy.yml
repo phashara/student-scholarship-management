@@ -48,7 +48,8 @@ jobs:
 
       - name: Test submission and deletion safety
         run: node --test tests/*.cjs
-
+      - name: Test security rules
+        run: npm run test:rules
       - name: Type check
         run: npm run lint
 
