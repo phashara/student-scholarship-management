@@ -39,8 +39,8 @@ Node22 final after review fixes: root167/167, UI21/21 included; real named-DB em
 
 C2 changes no scoring formula, public-name policy, donation-owned paths, timeline API or clear-year operation. Existing direct-admin Firestore writes and legacy slip-modal behavior belong to later slices; this PR makes no broader claim about them. Final independent review findings and final verification are recorded in the PR and commit history.
 
-## Review decisions and deferred minors
+## Review decisions and C2 follow-up
 
 One independent whole-branch review found live editor/batch/cache/UI issues. Eleven new regressions were observed failing before fixes, then passed: opening edit baseline, frozen batch retry cohort, real multi-year cache and server timestamp, rejected inline draft/confirmation, pending controls, historical amounts/notes, zero/absent public amounts, and native numeric constraints. Full suite167/167, TypeScript/frontend/Functions builds and whitespace checks pass after the single fix pass. Legacy snapshot compatibility remains deliberately weaker than explicit patches, as described above. Numerical award display changes do not alter public-name/eligibility/release policy.
 
-Deferred minor findings: explicit clearFields:null currently means empty; the application byte-budget calculation precedes addition of the server timestamp; the notes callback type permits void although the current production caller returns a Promise and is awaited.
+The three former deferred minors are now fixed: explicit clearFields:null rejects; final committed size includes the server timestamp; the notes callback type requires Promise<void>. Two behavioral regressions and a TypeScript negative contract were observed failing before fixes, then passed. Updated Node22 root169/169, emulator13/13, TypeScript and both builds pass. The earlier legacy full-snapshot concurrency limitation remains documented above.

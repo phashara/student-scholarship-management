@@ -42,7 +42,7 @@ import { downloadElementAsPdf, getStudentPdfFileName } from '../utils/pdfExport'
 interface ItemizedScoreModalProps {
   application: ScholarshipApplication | null;
   onClose: () => void;
-  onSaveNotes?: (appId: string, notes: string) => Promise<void> | void;
+  onSaveNotes?: (appId: string, notes: string) => Promise<void>;
 }
 
 export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({

@@ -122,6 +122,12 @@ const optionValues: Record<string, readonly string[]> = {
   status: ['submitted', 'eligible_for_interview', 'interviewed', 'awarded', 'not_selected'],
 };
 
+function validatePayloadSize(candidate: Record<string, unknown>, previous: Record<string, unknown>): void {
+  const size = Buffer.byteLength(JSON.stringify(candidate), 'utf8');
+  const previousSize = Buffer.byteLength(JSON.stringify(previous), 'utf8');
+  if (size > maxSubmissionBytes && size > previousSize) invalid('ข้อมูลใบสมัครมีขนาดใหญ่เกินกำหนด');
+}
+
 export function parseApplicationUpdate(input: unknown, existing: Record<string, unknown>): { changes: Record<string, unknown>; clearFields: string[] } {
   if (!plain(input)) invalid('รูปแบบการแก้ไขใบสมัครไม่ถูกต้อง');
   const legacy = Object.hasOwn(input, 'application');
@@ -131,7 +137,7 @@ export function parseApplicationUpdate(input: unknown, existing: Record<string, 
   if (!plain(source)) invalid('ข้อมูลที่แก้ไขต้องเป็นรายการฟิลด์');
   const id = legacy ? source.id : input.applicationId;
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) invalid('เลขใบสมัครไม่ถูกต้อง');
-  const clearFields = input.clearFields ?? [];
+  const clearFields = input.clearFields === undefined ? [] : input.clearFields;
   if (!Array.isArray(clearFields) || clearFields.some(key => typeof key !== 'string' || !clearable.has(key)) || new Set(clearFields).size !== clearFields.length) invalid('ฟิลด์ที่ต้องการล้างไม่ถูกต้อง');
   const changes: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
@@ -163,9 +169,7 @@ export function parseApplicationUpdate(input: unknown, existing: Record<string, 
     const total = attachmentFields.reduce((sum, key) => sum + validateAttachment(effective[key], key), 0);
     if (total > maxTotalAttachmentBytes) invalid('ขนาดไฟล์แนบรวมเกินกำหนด');
   }
-  const size = Buffer.byteLength(JSON.stringify(effective), 'utf8');
-  const previousSize = Buffer.byteLength(JSON.stringify(existing), 'utf8');
-  if (size > maxSubmissionBytes && size > previousSize) invalid('ข้อมูลใบสมัครมีขนาดใหญ่เกินกำหนด');
+  validatePayloadSize(effective, existing);
   return { changes, clearFields };
 }
 
@@ -196,6 +200,7 @@ export function createApplicationUpdateService({ db, now }: { db: Firestore; now
         const write: Record<string, unknown> = { ...parsed.changes, updatedAt };
         const application: Record<string, unknown> = { ...existing, ...parsed.changes, updatedAt };
         for (const key of parsed.clearFields) { write[key] = FieldValue.delete(); delete application[key]; }
+        validatePayloadSize(application, existing);
         transaction.update(ref, write);
         transaction.create(audit, { action: 'update_application', actor: actor.email, actorUid: actor.uid, target: ref.id, details: { updatedFields: Object.keys(parsed.changes), clearedFields: parsed.clearFields }, timestamp: FieldValue.serverTimestamp() });
         return { ...application, id: application.id ?? ref.id };

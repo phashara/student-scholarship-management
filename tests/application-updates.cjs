@@ -88,3 +88,15 @@ test('effective payload budget rejects growth while allowing a shrinking histori
  assert.throws(()=>parseApplicationUpdate(patch({reviewerNotes:'longer than original note'}),existing),{code:'invalid-argument'});
  assert.deepEqual(parseApplicationUpdate(patch({reviewerNotes:'a'}),existing).changes,{reviewerNotes:'a'});
 });
+
+test('explicit null clearFields rejects instead of creating a no-op audit',()=>{
+ invalid({...patch(),clearFields:null});
+});
+test('final committed payload includes server timestamp before enforcing the byte budget',async()=>{
+ const x=serviceFixture();const existing={...original(),updatedAt:''};existing.legacyBlob='';existing.legacyBlob='x'.repeat(850000-Buffer.byteLength(JSON.stringify(existing),'utf8'));
+ assert.equal(Buffer.byteLength(JSON.stringify(existing),'utf8'),850000);x.records.set('scholarship_applications/'+id,existing);
+ await assert.rejects(x.service.update(actor,patch()),{code:'invalid-argument'});
+ assert.deepEqual(x.records.get('scholarship_applications/'+id),existing);assert.equal(x.records.size,1);
+ const fitting={...existing,legacyBlob:existing.legacyBlob.slice(24)};x.records.set('scholarship_applications/'+id,fitting);
+ const result=await x.service.update(actor,patch());assert.ok(Buffer.byteLength(JSON.stringify(result),'utf8')<=850000);assert.equal(result.updatedAt,stamp);
+});
