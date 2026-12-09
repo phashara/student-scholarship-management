@@ -23,7 +23,7 @@ function setup({deny=false,badAck=false,cacheFails=false}={}){
  const api=load('src/services/firebaseService.ts',['saveApplicationOnline'],{
   db:{},getFunctions:()=>({}),buildApplicationUpdate:build,
   httpsCallable:(_functions,name)=>async input=>{assert.equal(name,'updateApplication');request=plain(input);if(deny)throw new Error('server denied');const saved={...base(),...input.changes,updatedAt:'2026-12-09T05:00:00.000Z',serverOnly:'retained'};for(const field of input.clearFields)delete saved[field];if(badAck)saved.studentId='someone-else';return {data:{application:saved}}},
-  saveLocalApplication:saved=>{if(cacheFails)throw new Error('disk full');cache.push(saved)},
+  saveLocalApplication:(saved,options)=>{assert.equal(options?.serverConfirmed,true);if(cacheFails)throw new Error('disk full');cache.push(saved)},
  });
  return {...api,cache:()=>cache,request:()=>request};
 }
@@ -39,4 +39,14 @@ test('contradictory acknowledgement is not cached or reported as saved',async()=
 });
 test('cache failure after confirmed server write still returns the acknowledged result',async()=>{
  const x=setup({cacheFails:true});const saved=await x.saveApplicationOnline(base(),base());assert.equal(saved.updatedAt,'2026-12-09T05:00:00.000Z');
+});
+
+test('real acknowledged cache preserves year identity, server timestamps and newer listener snapshots',()=>{
+ let records=[{...base(),id:'FSS-2568-001',academicYear:'2568',reviewerNotes:'old year'},{...base(),reviewerNotes:'current year'}];
+ const api=load('src/data/scholarshipData.ts',['saveApplication'],{STORAGE_KEY:'test',DRAFT_STORAGE_KEY:'draft-test',localStorage:{getItem:()=>JSON.stringify(records)},safeSetApplicationsLocalStorage:apps=>{records=plain(apps)},saveAppIndexedDB:async()=>{}});
+ const acknowledged={...base(),reviewerNotes:undefined,updatedAt:'2026-12-09T05:00:00.000Z'};delete acknowledged.reviewerNotes;
+ api.saveApplication(acknowledged,{serverConfirmed:true});
+ assert.deepEqual(records.map(a=>a.id),['FSS-2568-001','FSS-2569-001']);assert.equal(records[0].reviewerNotes,'old year');assert.equal(records[1].updatedAt,acknowledged.updatedAt);assert.equal(Object.hasOwn(records[1],'reviewerNotes'),false);
+ records[1]={...records[1],updatedAt:'2026-12-09T06:00:00.000Z',phone:'0899999999'};
+ api.saveApplication(acknowledged,{serverConfirmed:true});assert.equal(records[1].phone,'0899999999');assert.equal(records[1].updatedAt,'2026-12-09T06:00:00.000Z');
 });

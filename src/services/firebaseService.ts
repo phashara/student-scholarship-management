@@ -213,7 +213,7 @@ export async function saveApplicationOnline(app: ScholarshipApplication, origina
     throw new Error('ยังยืนยันข้อมูลที่แก้ไขจากระบบไม่ได้ กรุณารีเฟรชแล้วตรวจสอบอีกครั้ง');
   }
   const confirmed = { ...saved, id: normalizeApplicationId(saved.id) };
-  try { saveLocalApplication(confirmed); }
+  try { saveLocalApplication(confirmed, { serverConfirmed: true }); }
   catch (error) { console.warn('Application saved on server; local cache could not be updated:', error); }
   return confirmed;
 }

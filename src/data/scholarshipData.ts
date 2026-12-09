@@ -802,17 +802,20 @@ export function clearAllApplications(): void {
   }
 }
 
-export function saveApplication(app: ScholarshipApplication): void {
+export function saveApplication(app: ScholarshipApplication, options: { serverConfirmed?: boolean } = {}): void {
   try {
     const apps = loadApplications();
     const existingIndex = apps.findIndex(
-      (a) => a.id === app.id || (app.studentId && a.studentId === app.studentId)
+      (a) => options.serverConfirmed
+        ? a.id.replace(/^APP-/, 'FSS-') === app.id.replace(/^APP-/, 'FSS-')
+        : a.id === app.id || (app.studentId && a.studentId === app.studentId)
     );
-    if (existingIndex >= 0) {
-      apps[existingIndex] = { ...app, updatedAt: new Date().toISOString() };
-    } else {
-      apps.unshift({ ...app, updatedAt: new Date().toISOString() });
-    }
+    // A delayed acknowledgement must not replace a newer listener snapshot.
+    if (options.serverConfirmed && existingIndex >= 0 &&
+        Date.parse(apps[existingIndex].updatedAt) > Date.parse(app.updatedAt)) return;
+    const cached = options.serverConfirmed ? { ...app } : { ...app, updatedAt: new Date().toISOString() };
+    if (existingIndex >= 0) apps[existingIndex] = cached;
+    else apps.unshift(cached);
     safeSetApplicationsLocalStorage(apps);
     saveAppIndexedDB(app).catch(() => {});
   } catch (e) {

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { ScholarshipApplication } from '../types';
 import { INCOME_BRACKET_OPTIONS, PARENTS_MARITAL_OPTIONS, OCCUPATION_OPTIONS } from '../data/scholarshipData';
-import { applicationSaveError } from '../utils/applicationSaveError';
+import { applicationSaveError, editedReviewerNotes } from '../utils/applicationSaveError';
 
 interface AdminEditApplicantModalProps {
   isOpen: boolean;
@@ -88,8 +88,8 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
     try {
       const updated: ScholarshipApplication = {
         ...formData,
-        awardedAmount: formData.status === 'awarded' ? formData.awardedAmount : undefined,
-        reviewerNotes: formData.reviewerNotes?.trim() || undefined,
+        awardedAmount: formData.status !== application.status && formData.status !== 'awarded' ? undefined : formData.awardedAmount,
+        reviewerNotes: editedReviewerNotes(formData.reviewerNotes, application.reviewerNotes),
       };
       await onSave(updated);
       if (currentGeneration !== generation.current) return;
@@ -465,8 +465,8 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
                     type="number"
                     value={formData.awardedAmount ?? ''}
                     onChange={(e) => handleChange('awardedAmount', e.target.value.trim() ? Number(e.target.value) : undefined)}
-                    min={1000}
-                    step={500}
+                    min={0}
+                    step="any"
                     className="w-full px-3.5 py-2.5 rounded-[12px] border border-[#34C759]/40 bg-white text-[#1C1C1E] text-base font-bold font-mono outline-none"
                   />
                   <p className="text-[11px] text-[#248A3D] mt-1">
