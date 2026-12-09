@@ -7,7 +7,31 @@ import { formatReferenceCode, generateRandomPart } from './referenceCode.js';
 import { amountToThaiText } from './amountText.js';
 import { writeDonationAudit } from './audit.js';
 
-export type Actor = { uid?: string | null; email?: string | null };
+export type Actor = {
+  uid?: string | null;
+  email?: string | null;
+  /** The caller's custom claims, straight off the verified ID token. */
+  claims?: Record<string, unknown> | null;
+};
+
+/** The fields staff may see. An allowlist, so a later schema addition to
+ * donation_tax_details does not silently widen what the callable hands out. */
+const TAX_FIELDS = [
+  'entityType', 'taxReceiptName', 'taxId', 'receiptDeliveryAddress', 'phone', 'deliveryPreference',
+] as const;
+
+/**
+ * Both roles are additive and `admin` is a superset of each, matching the
+ * helpers Phase 0 C1 put at the top of firestore.rules. email_verified is
+ * required here for the same reason it is required there: an unverified address
+ * proves nothing about who holds the account.
+ */
+function requireDonationAdmin(actor: Actor): void {
+  const claims = (actor.claims || {}) as Record<string, unknown>;
+  const denied = new HttpsError('permission-denied', 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงข้อมูลการบริจาค');
+  if (claims.email_verified !== true) throw denied;
+  if (claims.donation_admin !== true && claims.admin !== true) throw denied;
+}
 
 export type SubmitInput = {
   donation: unknown;
@@ -160,7 +184,55 @@ export function createDonationService(deps: DonationServiceDeps) {
     });
   }
 
-  return { submit };
+  /**
+   * The only way to a 13-digit taxpayer id or a receipt address.
+   *
+   * donation_tax_details is `read: if false` for every client including an
+   * admin, so this callable is not a convenience wrapper -- it is the door. The
+   * audit record is written inside the same transaction as the read, which is
+   * what makes it non-bypassable: an audit that cannot be written takes the
+   * read down with it. A separate logging call, which is what this design
+   * started as, would have been advisory (spec 6.4).
+   */
+  async function getTaxDetails(
+    actor: Actor,
+    input: { donationId?: unknown; purpose?: unknown },
+  ): Promise<{ taxDetails: Record<string, string> | null }> {
+    requireDonationAdmin(actor);
+
+    const purpose = input?.purpose;
+    if (purpose !== 'view' && purpose !== 'print') {
+      throw new HttpsError('invalid-argument', 'ต้องระบุว่าเปิดดูเพื่ออะไร');
+    }
+    const donationId = input?.donationId;
+    if (typeof donationId !== 'string' || !/^[0-9a-f]{32}$/.test(donationId)) {
+      throw new HttpsError('invalid-argument', 'รหัสรายการบริจาคไม่ถูกต้อง');
+    }
+
+    const donationRef = db.doc(`donations/${donationId}`);
+    const taxRef = db.doc(`donation_tax_details/${donationId}`);
+
+    return db.runTransaction(async (tx) => {
+      const [donation, tax] = await Promise.all([tx.get(donationRef), tx.get(taxRef)]);
+      if (!donation.exists) throw new HttpsError('not-found', 'ไม่พบรายการบริจาคนี้');
+
+      writeDonationAudit(db, tx, {
+        action: purpose === 'print' ? 'print_intake_form' : 'read_tax_details',
+        target: donationId,
+        actorUid: actor.uid,
+        actorEmail: actor.email,
+        purpose,
+      });
+
+      if (!tax.exists) return { taxDetails: null };
+      const data = tax.data() as DocumentData;
+      const out: Record<string, string> = {};
+      for (const field of TAX_FIELDS) out[field] = String(data[field] ?? '');
+      return { taxDetails: out };
+    });
+  }
+
+  return { submit, getTaxDetails };
 }
 
 export type DonationService = ReturnType<typeof createDonationService>;

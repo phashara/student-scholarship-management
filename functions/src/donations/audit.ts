@@ -19,6 +19,7 @@ export type DonationAuditEntry = {
     | 'read_tax_details'
     | 'amend_donation'
     | 'change_donation_status'
+    | 'print_intake_form'
     | 'attach_slip';
   target: string;
   actorUid?: string | null;
@@ -27,6 +28,12 @@ export type DonationAuditEntry = {
   fieldPath?: string;
   /** Free text the staff member typed to justify an amendment. Not donor data. */
   reason?: string;
+  /**
+   * Why the data was opened. A closed enum, and a top-level field rather than a
+   * member of a `details` map: spec 13.2 forbids an open bag here, because the
+   * next person to reach for it would put a field value in it.
+   */
+  purpose?: 'view' | 'print';
 };
 
 /**
@@ -52,5 +59,6 @@ export function writeDonationAudit(
   };
   if (entry.fieldPath !== undefined) record.fieldPath = entry.fieldPath;
   if (entry.reason !== undefined) record.reason = entry.reason;
+  if (entry.purpose !== undefined) record.purpose = entry.purpose;
   tx.create(db.collection('audit_logs').doc(), record);
 }

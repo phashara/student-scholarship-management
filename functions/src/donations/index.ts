@@ -116,3 +116,25 @@ export const submitDonation = onCall(
     };
   },
 );
+
+/**
+ * donation_tax_details is `read: if false` for every client, admin included, so
+ * this is the only route to a taxpayer id or a receipt address. The audit record
+ * is written in the same transaction as the read (see service.getTaxDetails),
+ * which is what stops the audit from being advisory.
+ */
+export const getDonationTaxDetails = onCall(
+  { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'ต้องเข้าสู่ระบบก่อน');
+    await enforceDonationRateLimit(request, 'read_tax', 120, 60 * 60 * 1000);
+    return service.getTaxDetails(
+      {
+        uid: request.auth.uid,
+        email: typeof request.auth.token?.email === 'string' ? request.auth.token.email : null,
+        claims: request.auth.token as unknown as Record<string, unknown>,
+      },
+      { donationId: request.data?.donationId, purpose: request.data?.purpose },
+    );
+  },
+);
