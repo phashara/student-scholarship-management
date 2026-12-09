@@ -43,3 +43,34 @@ test('attachment changes validate actual byte counts and combined effective budg
  assert.throws(()=>parseApplicationUpdate(patch({studentPhotoDoc:attachment(300*1024)}),stored),{code:'invalid-argument'});
  assert.equal(parseApplicationUpdate(patch({studentPhotoDoc:attachment(10)}),original()).changes.studentPhotoDoc.fileSize,10);
 });
+
+const {createApplicationUpdateService}=require('../functions/lib/applicationUpdates.js');
+const {memoryStore}=require('./support/roleHarness.cjs');
+const actor={uid:'synthetic-admin',email:'operator@nu.ac.th'},stamp='2026-12-09T05:00:00.000Z';
+function serviceFixture(legacy=false){const store=memoryStore();const actual=legacy?id.replace('FSS-','APP-'):id;store.records.set('scholarship_applications/'+actual,{...original(),id:actual});return {...store,actual,service:createApplicationUpdateService({db:store.db,now:()=>stamp})}}
+test('update service deletes reviewer values, stamps server time and returns authoritative retained fields',async()=>{
+ const x=serviceFixture();const result=await x.service.update(actor,patch({fullName:'Corrected'},['awardedAmount','reviewerNotes','finalRank']));
+ assert.equal(result.fullName,'Corrected');assert.equal(result.updatedAt,stamp);assert.equal(result.createdAt,original().createdAt);assert.equal(result.studentId,'12345678');
+ for(const key of ['awardedAmount','reviewerNotes','finalRank']){assert.equal(Object.hasOwn(result,key),false);assert.equal(Object.hasOwn(x.records.get('scholarship_applications/'+id),key),false)}
+ const audits=[...x.records.entries()].filter(([key])=>key.startsWith('audit_logs/'));assert.equal(audits.length,1);assert.ok(audits[0][1].timestamp);assert.equal(JSON.stringify(audits[0][1]).includes('Corrected'),false);
+});
+test('legacy fallback updates the actual APP record and never creates a FSS copy',async()=>{
+ const x=serviceFixture(true);const result=await x.service.update(actor,patch({reviewerNotes:'reviewed'}));
+ assert.equal(result.id,x.actual);assert.equal(x.records.has('scholarship_applications/'+id),false);assert.equal(x.records.get('scholarship_applications/'+x.actual).reviewerNotes,'reviewed');
+});
+test('missing application and malformed update never create or mutate records',async()=>{
+ const x=serviceFixture();await assert.rejects(x.service.update(actor,{...patch({reviewerNotes:'reviewed'}),applicationId:'FSS-missing'}),{code:'not-found'});
+ await assert.rejects(x.service.update(actor,patch({studentId:'99999999'})),{code:'invalid-argument'});assert.deepEqual(x.records.get('scholarship_applications/'+id),original());assert.equal(x.records.size,1);
+});
+test('audit failure rolls back update and clear in the same transaction',async()=>{
+ const x=serviceFixture();x.failAudit('');const run=x.db.runTransaction;x.db.runTransaction=callback=>run(tx=>callback({...tx,create:(ref,data)=>{if(ref.path.startsWith('audit_logs/'))throw new Error('audit blocked');return tx.create(ref,data)}}));
+ await assert.rejects(x.service.update(actor,patch({reviewerNotes:'changed'},['awardedAmount'])));assert.deepEqual(x.records.get('scholarship_applications/'+id),original());
+});
+test('concurrent disjoint patches retain both changes',async()=>{
+ const x=serviceFixture();await Promise.all([x.service.update(actor,patch({fullName:'Corrected'})),x.service.update(actor,patch({reviewerNotes:'reviewed'}))]);
+ const saved=x.records.get('scholarship_applications/'+id);assert.equal(saved.fullName,'Corrected');assert.equal(saved.reviewerNotes,'reviewed');
+});
+test('expected student identity guards against writing an unrelated alias record',async()=>{
+ const x=serviceFixture();await assert.rejects(x.service.update(actor,{...patch({reviewerNotes:'changed'}),expectedStudentId:'99999999'}),{code:'failed-precondition'});
+ assert.deepEqual(x.records.get('scholarship_applications/'+id),original());
+});

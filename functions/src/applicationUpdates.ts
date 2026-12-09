@@ -1,3 +1,4 @@
+import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { isDeepStrictEqual } from 'node:util';
 import { EDITABLE_APPLICATION_FIELDS, CLEARABLE_APPLICATION_FIELDS } from './applicationFields.js';
@@ -124,7 +125,7 @@ const optionValues: Record<string, readonly string[]> = {
 export function parseApplicationUpdate(input: unknown, existing: Record<string, unknown>): { changes: Record<string, unknown>; clearFields: string[] } {
   if (!plain(input)) invalid('รูปแบบการแก้ไขใบสมัครไม่ถูกต้อง');
   const legacy = Object.hasOwn(input, 'application');
-  const allowed = legacy ? ['application', 'clearFields'] : ['applicationId', 'changes', 'clearFields'];
+  const allowed = legacy ? ['application', 'clearFields'] : ['applicationId', 'changes', 'clearFields', 'expectedStudentId'];
   if (Object.keys(input).some(key => !allowed.includes(key))) invalid('มีข้อมูลคำขอที่ไม่อนุญาต');
   const source = legacy ? input.application : input.changes;
   if (!plain(source)) invalid('ข้อมูลที่แก้ไขต้องเป็นรายการฟิลด์');
@@ -166,4 +167,39 @@ export function parseApplicationUpdate(input: unknown, existing: Record<string, 
   const previousSize = Buffer.byteLength(JSON.stringify(existing), 'utf8');
   if (size > maxSubmissionBytes && size > previousSize) invalid('ข้อมูลใบสมัครมีขนาดใหญ่เกินกำหนด');
   return { changes, clearFields };
+}
+
+
+export function createApplicationUpdateService({ db, now }: { db: Firestore; now: () => string }) {
+  const applications = db.collection('scholarship_applications');
+  return {
+    async update(actor: { uid: string; email: string }, input: unknown): Promise<Record<string, unknown>> {
+      if (!plain(input)) invalid('รูปแบบการแก้ไขใบสมัครไม่ถูกต้อง');
+      const id = plain(input.application) ? input.application.id : input.applicationId;
+      if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) invalid('เลขใบสมัครไม่ถูกต้อง');
+      const counterpart = id.startsWith('FSS-') ? id.replace(/^FSS-/, 'APP-') : id.replace(/^APP-/, 'FSS-');
+      const audit = db.collection('audit_logs').doc();
+      return db.runTransaction(async transaction => {
+        let ref = applications.doc(id);
+        let snapshot = await transaction.get(ref);
+        if (!snapshot.exists && counterpart !== id) {
+          ref = applications.doc(counterpart);
+          snapshot = await transaction.get(ref);
+        }
+        if (!snapshot.exists) throw new HttpsError('not-found', 'ไม่พบใบสมัครในฐานข้อมูล');
+        const existing = snapshot.data()!;
+        if (input.expectedStudentId !== undefined && (typeof input.expectedStudentId !== 'string' || input.expectedStudentId !== existing.studentId)) {
+          throw new HttpsError('failed-precondition', 'รหัสนิสิตไม่ตรงกับใบสมัคร กรุณารีเฟรชแล้วตรวจสอบอีกครั้ง');
+        }
+        const parsed = parseApplicationUpdate(input, { ...existing, id: existing.id ?? ref.id });
+        const updatedAt = now();
+        const write: Record<string, unknown> = { ...parsed.changes, updatedAt };
+        const application: Record<string, unknown> = { ...existing, ...parsed.changes, updatedAt };
+        for (const key of parsed.clearFields) { write[key] = FieldValue.delete(); delete application[key]; }
+        transaction.update(ref, write);
+        transaction.create(audit, { action: 'update_application', actor: actor.email, actorUid: actor.uid, target: ref.id, details: { updatedFields: Object.keys(parsed.changes), clearedFields: parsed.clearFields }, timestamp: FieldValue.serverTimestamp() });
+        return { ...application, id: application.id ?? ref.id };
+      });
+    },
+  };
 }
