@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const { stripTypeScriptTypes } = require('node:module');
 
-const {requireCurrentAdmin,createRoleService} = require('../functions/lib/roleClaims.js');
+const {requireCurrentAdmin,createRoleService,requireBootstrapActor} = require('../functions/lib/roleClaims.js');
 const {authFixture} = require('./support/roleHarness.cjs');
 function setup(accountPatch = {}, roleStore) {
   const fixture = authFixture();
@@ -19,7 +19,7 @@ function setup(accountPatch = {}, roleStore) {
     .replace(/import[\s\S]*?from ['"][^'"]+['"];?/g, '').replace(/export /g, '');
   class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
   const api = vm.runInNewContext(source + '\n({deleteApplication,clearApplications,updateApplication,backfillPublicApplications,bootstrapFirstAdmin,setAdminClaim,setRoleClaims})', {
-    initializeApp: () => {}, getFirestore: () => db, getAuth: () => fixture.auth, HttpsError, requireCurrentAdmin, createRoleService, defineString: () => ({value:()=> 'operator@nu.ac.th'}), randomUUID:()=> '11111111-1111-4111-8111-111111111111',
+    initializeApp: () => {}, getFirestore: () => db, getAuth: () => fixture.auth, HttpsError, requireCurrentAdmin, createRoleService, requireBootstrapActor, defineString: () => ({value:()=> 'operator@nu.ac.th'}), randomUUID:()=> '11111111-1111-4111-8111-111111111111',
     onCall: (options, run) => ({ options, run }), onDocumentWritten: () => ({}),
     validateApplication: () => {}, console,
   });
@@ -78,4 +78,9 @@ test('generic callable merges a limited role while retaining existing super-admi
   const {memoryStore}=require('./support/roleHarness.cjs');const x=setup({},memoryStore());
   const result=await x.api.setRoleClaims.run({auth:adminAuth,data:{email:'target@nu.ac.th',changes:{scholarship_admin:true},operationId:'55555555-5555-4555-8555-555555555555'}});
   assert.equal(result.state,'complete');assert.deepEqual(x.users.get('target').customClaims,{admin:true,tenant:'faculty',scholarship_admin:true});
+});
+
+test('bootstrap rejects a revoked authenticated session before any role reservation',async()=>{
+ const {memoryStore}=require('./support/roleHarness.cjs');const store=memoryStore();const x=setup({tokensValidAfterTime:'2030-01-01T00:00:00Z'},store);
+ await assert.rejects(x.api.bootstrapFirstAdmin.run({auth:adminAuth,data:{}}),{code:'permission-denied'});assert.equal(store.records.size,0);
 });

@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-09-phase0-execution-design.md`, implementing section 1 of `docs/superpowers/specs/2026-12-09-phase0-handoff-codex.md`.
 
-**Status:** C1 approved by the user on 2026-12-09. Native implementation and local release checks completed; independent final security review and integration decision follow.
+**Status:** C1 approved by the user on 2026-12-09. Native implementation, independent review, one RED→GREEN fix pass and local Node22 release checks completed. Integration method remains the user's choice.
 
 ## Global Constraints
 
@@ -141,8 +141,8 @@ Assert call counts and exact stored state: one winning bootstrap writer, unrelat
 - [x] **Step 2: Write the operator runbook.** Include exact-email parameter configuration, empty-allowlist denial, recognition of old bootstrap markers, generic and legacy role calls, token refresh after grants and revocation limits for existing Firestore ID tokens. Pending recovery must disable all three role-mutation endpoints/ingress, verify active invocations have drained beyond the configured timeout using logs, inspect actual claims plus started audit, reconcile/revoke as required, write completion/cancellation audit, and release only the corresponding target reservation. Keep the bootstrap marker permanently. Never prescribe blind claim overwrite or blanket metadata deletion. Recovery is a manual controlled operation, not a new public bypass callable.
 - [x] **Step 3: Correct `CLAUDE.md`** to describe current custom claims/Google sign-in, new protected collections, parameters, commands and actual audit guarantees. Keep other documentation intact.
 - [x] **Step 4: Run the release checks on the final diff:** `npm run lint`, `npm run build`, `npm --prefix functions run build`, `node --test tests/*.cjs`, `npm run test:phase0:emulator`, and `git diff --check`. Record actual command outcomes, not anticipated results. Preview the unauthorized and pending-operation UI/error surfaces if any client code is touched. Re-run only affected checks if review requires changes.
-- [ ] **Step 5: Obtain an independent security review** focused on bootstrap reservation, same-ID replay, cross-service failures, old-token authorization and the exact CI/test results. Fix actionable findings and rerun affected checks before integration.
-- [ ] **Step 6: Commit** as `ci: validate functions and document role operations`. Prepare a concrete PR and handoff note: base/head SHA, new callable contract, allowlist prerequisite, test evidence, pending-recovery and Firestore token-expiry limits. Integrate C1 first according to the approved execution scope; do not notify external parties automatically.
+- [x] **Step 5: Obtain an independent security review** focused on bootstrap reservation, same-ID replay, cross-service failures, old-token authorization and the exact CI/test results. Fix actionable findings and rerun affected checks before integration.
+- [x] **Step 6: Commit** as `ci: validate functions and document role operations`. Prepare a concrete PR and handoff note: base/head SHA, new callable contract, allowlist prerequisite, test evidence, pending-recovery and Firestore token-expiry limits. Integrate C1 first according to the approved execution scope; do not notify external parties automatically.
 
 ## Pre-execution environment steps
 
@@ -155,3 +155,7 @@ After plan approval, use `using-git-worktrees`, then `executing-plans` for nativ
 - Types: `RoleChanges`, `RoleActor`, `RoleResult` and `createRoleService` are defined once and consumed by later tasks; existing callable compatibility is explicit.
 - Scope: remaining Phase 0 work is mapped in `2026-12-09-phase0-roadmap.md`; no first-slice claim implies all Phase 0 is complete.
 - Pending user review: exact-email allowlist choice, stronger no-self-demotion rule and operator-assisted recovery on ambiguous Auth failures. Committee scoring and public-name choices do not block this slice.
+
+## Final evidence (2026-12-09)
+
+Node22.23.5: root tests124/124; real emulator9/9; Functions build, frontend type-check/build and diff check pass. One Critical and six Important independent-review findings fixed with regression tests that failed before the fixes. No deferred minors. See `docs/phase0-c1-handoff.md` for the concrete PR text, full rulings and deployment limitations. No merge, push or live Firebase deployment was performed.

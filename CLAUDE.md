@@ -35,6 +35,7 @@
 - Privileged callables check the current enabled/verified Auth account, current admin claim and session revocation time. Existing Firestore ID-token reads may remain valid until expiry; C1 does not add revocation-aware Firestore rules.
 - `bootstrapFirstAdmin` requires App Check and a verified, enabled exact email in `BOOTSTRAP_ADMIN_EMAILS` (empty by default, denying bootstrap). Existing bootstrap markers remain closed.
 - Auth and Firestore cannot share a transaction. A durable started audit/reservation precedes Auth changes; success requires a completion audit. Pending/uncertain operations require operator reconciliation, never automatic writer takeover.
+- Admin removals share a global reservation and recheck the acting admin; explicit-ID replay precedes mutable email lookup. Operation snapshots use lossless JSON, with reserved/prepared phases and explicit terminal cancellation.
 - Operations and recovery guide: `docs/phase0-c1-operations.md`.
 
 ### Key Files

@@ -5,7 +5,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { createHash, randomUUID } from 'node:crypto';
 import { defineString } from 'firebase-functions/params';
-import { createRoleService, requireCurrentAdmin } from './roleClaims.js';
+import { createRoleService, requireCurrentAdmin, requireBootstrapActor } from './roleClaims.js';
 import { validateApplication } from './validation.js';
 
 initializeApp();
@@ -177,7 +177,8 @@ export const bootstrapFirstAdmin = onCall({ region, maxInstances: 1, concurrency
   if (!request.auth || token?.email_verified !== true || typeof token.email !== 'string') {
     throw new HttpsError('unauthenticated', 'กรุณาเข้าสู่ระบบด้วยบัญชีที่ยืนยันอีเมลแล้ว');
   }
-  const result = await roleService().bootstrap({ uid: request.auth.uid, email: token.email });
+  const actor = await requireBootstrapActor(getAuth(), request);
+  const result = await roleService().bootstrap(actor);
   return { ...result, admin: true };
 });
 

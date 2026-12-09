@@ -16,8 +16,8 @@ test('only_reserved_invocation_changes_auth',async()=>{
 test('pending_replay_never_writes_auth and different_operation_for_locked_target_is_aborted',async()=>{
   const x=setup(),entered=deferred(),finish=deferred();x.onSet(async()=>{entered.resolve();await finish.promise});
   const first=x.service.setRoles(actor,input());await entered.promise;
-  for(const request of [input(),input({scholarship_admin:true},id2)]) {
-    await assert.rejects(x.service.setRoles(actor,request),e=>e.code==='aborted' && e.details.operationId===id && e.details.state==='pending');
+  for(const [request,state] of [[input(),'pending'],[input({scholarship_admin:true},id2),'conflict']]) {
+    await assert.rejects(x.service.setRoles(actor,request),e=>e.code==='aborted' && e.details.state===state && (state==='conflict'||e.details.operationId===id));
   }
   assert.equal(x.events.length,1);finish.resolve();await first;
   x.onSet(undefined);await x.service.setRoles(actor,input({donation_admin:false},id2));
@@ -116,7 +116,60 @@ test('bootstrap same-owner pending replay cannot acquire another Auth writer',as
   assert.deepEqual(await x.service.bootstrap(actor),result);assert.equal(x.events.length,1);
 });
 test('external claim divergence fails closed while keeping its reservation auditable',async()=>{
-  const x=setup();const original=x.auth.getUser;x.auth.getUser=async uid=>({...await original(uid),customClaims:{unexpected:true}});
+  const x=setup();const original=x.auth.getUser;let reads=0;x.auth.getUser=async uid=>{const user=await original(uid);return uid==='target'&&++reads>1?{...user,customClaims:{unexpected:true}}:user};
   await assert.rejects(x.service.setRoles(actor,input()),{code:'unavailable'});assert.equal(x.events.length,0);
   assert.equal(x.records.get(`role_claim_operations/${id}`).state,'pending');
+});
+
+test('bootstrap never re-resolves its authenticated UID through a reassigned email',async()=>{
+ const x=setup();x.users.get('actor').customClaims={donation_admin:true};
+ x.auth.getUserByEmail=async()=>structuredClone(x.users.get('target'));
+ await x.service.bootstrap(actor);
+ assert.deepEqual(x.users.get('actor').customClaims,{donation_admin:true,admin:true});
+ assert.deepEqual(x.users.get('target').customClaims,{admin:true,tenant:'faculty'});
+});
+for(const patch of [{emailVerified:false},{email:'reassigned@example.com'}]) test('bootstrap revalidates current verified allowlisted email before writing '+JSON.stringify(patch),async()=>{
+ const x=setup();x.users.get('actor').customClaims={};const original=x.auth.getUser;let calls=0;
+ x.auth.getUser=async uid=>{const record=await original(uid);return uid==='actor'&&++calls>=2?{...record,...patch}:record};
+ await assert.rejects(x.service.bootstrap(actor));assert.equal(x.events.length,0);
+});
+test('cross-admin revocations are serialized and stale actors cannot remove the remaining admin',async()=>{
+ const x=setup(),entered=deferred(),finish=deferred();const targetActor={uid:'target',email:'target@nu.ac.th'};
+ let writes=0;x.onSet(async()=>{if(++writes===1){entered.resolve();await finish.promise}});
+ const first=x.service.setRoles(actor,input({admin:false}));await entered.promise;
+ await assert.rejects(x.service.setLegacyAdmin(targetActor,{email:actor.email,admin:false,operationId:id2}));
+ finish.resolve();await first;x.onSet(undefined);
+ await assert.rejects(x.service.setLegacyAdmin(targetActor,{email:actor.email,admin:false,operationId:id2}));
+ assert.equal(x.users.get('actor').customClaims.admin,true);assert.equal(x.users.get('target').customClaims.admin,undefined);
+});
+for(const mutation of ['disable','delete','rename']) test('explicit-ID replay survives target '+mutation,async()=>{
+ const x=setup();const result=await x.service.setRoles(actor,input());
+ if(mutation==='delete') x.users.delete('target');else Object.assign(x.users.get('target'),mutation==='disable'?{disabled:true}:{email:'new@nu.ac.th'});
+ assert.deepEqual(await x.service.setRoles(actor,input()),result);assert.equal(x.events.length,1);
+});
+test('pending replay survives a deleted target and cancellation is terminal',async()=>{
+ const x=setup();x.onSet(async()=>{throw new Error('uncertain')});await assert.rejects(x.service.setRoles(actor,input()));x.users.delete('target');
+ await assert.rejects(x.service.setRoles(actor,input()),e=>e.code==='aborted'&&e.details.state==='pending');
+ x.records.get(`role_claim_operations/${id}`).state='cancelled';
+ await assert.rejects(x.service.setRoles(actor,input()),e=>e.code==='failed-precondition'&&e.details.state==='cancelled');
+});
+test('legacy discovery reveals a pending ID only for its matching owner and request',async()=>{
+ const x=setup(),entered=deferred(),finish=deferred();x.onSet(async()=>{entered.resolve();await finish.promise});
+ const first=x.service.setLegacyAdmin(actor,{email:'target@nu.ac.th',admin:false});await entered.promise;
+ for(const [caller,admin] of [[{uid:'other',email:'other@nu.ac.th'},false],[actor,true]]) {
+  await assert.rejects(x.service.setLegacyAdmin(caller,{email:'target@nu.ac.th',admin}),e=>e.code==='aborted'&&e.details.state==='conflict'&&!e.details.operationId);
+ }
+ finish.resolve();await first;
+});
+test('new owner captures current claims after reservation rather than a stale email lookup',async()=>{
+ const x=setup(),captured=deferred(),resume=deferred();const getByEmail=x.auth.getUserByEmail;let first=true;
+ x.auth.getUserByEmail=async email=>{const snapshot=await getByEmail(email);if(first){first=false;captured.resolve();await resume.promise}return snapshot};
+ const late=x.service.setRoles(actor,input({scholarship_admin:true},id2));await captured.promise;
+ await x.service.setRoles(actor,input({donation_admin:true}));resume.resolve();await late;
+ assert.deepEqual(x.users.get('target').customClaims,{admin:true,tenant:'faculty',donation_admin:true,scholarship_admin:true});
+});
+
+test('cancelled operation replay is terminal even when the target still exists',async()=>{
+ const x=setup();await x.service.setRoles(actor,input());x.records.get(`role_claim_operations/${id}`).state='cancelled';
+ await assert.rejects(x.service.setRoles(actor,input()),e=>e.code==='failed-precondition'&&e.details.state==='cancelled');
 });

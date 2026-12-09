@@ -39,3 +39,20 @@ test('a failed real audit transaction cannot grant Auth rights or create a marke
  assert.equal((await db.doc('system_metadata/admin_bootstrapped').get()).exists,false);
  assert.equal((await db.doc(`role_claim_operations/${id}`).get()).exists,false);
 });
+test('unrelated Auth claims containing nested arrays survive real Firestore ledger storage',async()=>{
+ const x=setup();x.users.get('target').customClaims={admin:true,nested:[[1,2],[3]],tenant:{scopes:['a','b']}};
+ const id=randomUUID();await x.service.setRoles(actor,{email:'target@nu.ac.th',changes:{admin:false,donation_admin:true},operationId:id});
+ assert.deepEqual(x.users.get('target').customClaims,{nested:[[1,2],[3]],tenant:{scopes:['a','b']},donation_admin:true});
+ const op=await db.doc(`role_claim_operations/${id}`).get();
+ assert.deepEqual(JSON.parse(op.get('beforeJson')),{admin:true,nested:[[1,2],[3]],tenant:{scopes:['a','b']}});
+ assert.equal(x.events.filter(e=>e[0]==='revoke').length,1);
+});
+test('generic and legacy admin removals share one real cross-target reservation',async()=>{
+ const x=setup();const results=await Promise.allSettled([
+  x.service.setRoles(actor,{email:'target@nu.ac.th',changes:{admin:false},operationId:randomUUID()}),
+  x.service.setLegacyAdmin({uid:'target',email:'target@nu.ac.th'},{email:actor.email,admin:false,operationId:randomUUID()}),
+ ]);
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal([x.users.get('actor'),x.users.get('target')].filter(u=>u.customClaims.admin===true).length,1);
+ assert.equal(x.events.filter(e=>e[0]==='set').length,1);
+});
