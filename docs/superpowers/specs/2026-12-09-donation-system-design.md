@@ -438,3 +438,47 @@ Codex ทำ Phase 0 (แก้ระบบเดิม) ขนานกัน�
 - ลำดับการตรวจระหว่าง `submissionToken` กับ slip hash
 - ขอบเขตบน/ล่างของ `amount`
 - กลไก job mask เลข 13 หลักหลังสิ้นปีงบ (handoff ระบุว่าต้องมี แต่ยังไม่กำหนดเวลา/วิธี)
+
+---
+
+## 13. ข้อบังคับเพิ่มเติมจาก security review (2026-12-09)
+
+Reviewer สดตรวจ commit `15b2d5a` แล้วพบว่าการล็อก `donation_tax_details` อย่างเดียวไม่พอ
+เพราะมีทางอื่นที่ข้อมูลชุดเดียวกันไหลออกได้ ข้อบังคับต่อไปนี้ผูกกับ Task 8–13 ทุกตัว
+
+### 13.1 ร่องรอยการแก้ไขต้องปิดเท่ากับข้อมูลที่มันสะท้อน
+
+`donation_amendments` เก็บ `oldValue`/`newValue` ของทุกฟิลด์ที่แก้ได้ และชุดที่แก้ได้รวม
+`taxReceiptName`, `receiptDeliveryAddress`, `phone` ดังนั้นการเปิดให้อ่านตรงคือประตูที่สอง
+ไปถึงข้อมูลเดียวกับที่ข้อ 6.4 ตัดสินว่าต้องปิด — **collection นี้เป็น `read: if false`**
+Task 16 ต้องดึงประวัติผ่าน callable `getDonationAmendments` ที่เขียน audit ใน transaction
+เดียวกับการอ่าน แบบเดียวกับ `getDonationTaxDetails` ไม่ใช่อ่านตรงด้วย client SDK
+
+**หลักทั่วไป:** collection ใดก็ตามที่สะท้อนค่าของฟิลด์ที่อยู่ใน `donation_tax_details`
+ต้องมีระดับการเข้าถึงไม่หย่อนกว่า `donation_tax_details` เอง
+
+### 13.2 audit log ต้องไม่กลายเป็นทางอ่านที่สาม
+
+`writeAuditLog` เดิมรับ `details?: Record<string, unknown>` แบบเปิด และ `audit_logs`
+อ่านได้โดย claim `admin` ถ้า entry ของ `read_tax_details` หรือ `amend_donation` พก**ค่า**
+ของฟิลด์ที่มันบันทึกไว้ด้วย ตัว audit log จะกลายเป็นทางอ่านที่ไม่ถูก audit เสียเอง
+(การอ่าน audit log ไม่ถูกบันทึก)
+
+helper ใหม่ของระบบบริจาคต้องมี payload เป็น **ชุดปิด** ไม่มีถุง `details` แบบเปิด และ
+**ห้ามบรรจุค่าของข้อมูลที่อ่าน** — เก็บได้เฉพาะ `donationId`, `fieldPath`, `actorUid`,
+`actorEmail`, `reason`, `serverTimestamp` การบันทึกว่า "ใครอ่านอะไรเมื่อไหร่" ไม่ต้องใช้
+ตัวค่านั้นเลย
+
+### 13.3 สิทธิ์ที่ schema ยังไม่นิ่ง ให้แคบไว้ก่อน
+
+`fund_allocations` ยังไม่มี schema ใน 2A (ข้อ 7.2) จึงเป็น `read: if isDonationAdmin()`
+เท่านั้น ถ้า 2B เพิ่ม `donationId` หรือชื่อผู้บริจาคลงไป การขยายสิทธิ์ให้
+`scholarship_admin` ต้องเป็นการตัดสินใจที่มี test รองรับ ไม่ใช่สิทธิ์ที่ตกทอดมาเงียบ ๆ
+
+### 13.4 สิ่งที่ rules ป้องกันให้ไม่ได้
+
+`public_fund_summaries` เป็น `read: if true` และ Admin SDK เขียนข้ามทุก rules ดังนั้น
+การรับประกันว่า projection นี้ไม่มี PII (ข้อ 7.10) **ขึ้นอยู่กับ Cloud Function เพียงอย่างเดียว**
+ไม่มี defence-in-depth ให้ ถ้า projection เผลอคัดลอก `receivingAccountDisplay.accountNumber`
+หรือ `wishMessage` ลงไป โลกทั้งใบอ่านได้และไม่มี rule ใดหยุดได้
+Task 12 ต้องประกอบ projection จาก allowlist ของ field ไม่ใช่ spread เอกสารกองทุน
