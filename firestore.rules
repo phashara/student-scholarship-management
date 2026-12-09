@@ -90,6 +90,72 @@ service cloud.firestore {
         && (!('version' in data) || (data.version is string && data.version.size() <= 50));
     }
 
+    // ---- Donation system (Phase 2A) ----------------------------------------
+    // Every collection below is write-protected unconditionally: donations are
+    // created and changed only by the callables in functions/src/donations/,
+    // which run their writes and their audit records in one transaction. A
+    // client that could write here could also skip the audit.
+    //
+    // TODO(rebase): delete these two helpers once Codex's Phase 0 lands its
+    // multi-claim granting function, which owns them (see spec section 9.1).
+    function isDonationAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && (request.auth.token.donation_admin == true || request.auth.token.admin == true);
+    }
+
+    function isScholarshipAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && (request.auth.token.scholarship_admin == true || request.auth.token.admin == true);
+    }
+
+    match /donations/{donationId} {
+      allow read: if isDonationAdmin();
+      allow write: if false;
+    }
+
+    // The 13-digit taxpayer id and the receipt delivery address live here, and
+    // nothing reads this collection directly -- not even an admin. The only way
+    // in is the getDonationTaxDetails callable, which writes an audit record in
+    // the same transaction as the read. A readable collection would make that
+    // audit advisory: a donation_admin could read with the SDK and never call
+    // the logger.
+    match /donation_tax_details/{donationId} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    match /scholarship_funds/{fundId} {
+      allow read: if isDonationAdmin() || isScholarshipAdmin();
+      allow write: if false;
+    }
+
+    // Slip fingerprints. Readable by nobody: exposing them would let someone
+    // test whether a given transfer slip has already been submitted.
+    match /used_slip_hashes/{slipHash} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    match /donation_amendments/{amendmentId} {
+      allow read: if isDonationAdmin();
+      allow write: if false;
+    }
+
+    match /fund_allocations/{allocationId} {
+      allow read: if isDonationAdmin() || isScholarshipAdmin();
+      allow write: if false;
+    }
+
+    // Public progress figures only: fund title, target, total raised, donor
+    // count. No donor names, no per-donation amounts, no wish messages
+    // (spec section 7.10).
+    match /public_fund_summaries/{fundId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

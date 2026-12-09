@@ -1,10 +1,43 @@
 rules_version = '2';
 
-// Deny-all baseline. Task 7 replaces this with the three zones in spec section 7.4:
-// public_fund_assets (public read), staging_slips (signed URL only), donation_slips
-// (donation_admin read). Every write stays server-side forever.
+// Three zones, deliberately separate prefixes rather than one relaxed rule.
+//
+// Writes are denied everywhere, for everyone, always. Slips arrive through a
+// short-lived v4 signed URL issued by createSlipUploadUrl, and the QR image
+// through createFundQrUploadUrl; both are server-side and neither is governed
+// by these rules.
 service firebase.storage {
   match /b/{bucket}/o {
+    function isDonationAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && (request.auth.token.donation_admin == true || request.auth.token.admin == true);
+    }
+
+    // Fund QR codes shown on the public /donate/ page, where the donor has not
+    // signed in. Public by necessity, which is exactly why these do not share a
+    // prefix with the slips.
+    match /public_fund_assets/{assetPath=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Holding area between the signed-URL upload and submitDonation's magic-byte
+    // and hash checks. Unreadable: the bytes here have not been validated yet,
+    // and the path is a bearer token.
+    match /staging_slips/{stagingPath=**} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    // Verified transfer slips. These show the donor's bank account and name, so
+    // scholarship_admin -- who screens students and allocates funds -- must not
+    // reach them.
+    match /donation_slips/{slipPath=**} {
+      allow read: if isDonationAdmin();
+      allow write: if false;
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }
