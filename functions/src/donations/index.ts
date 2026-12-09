@@ -4,6 +4,8 @@ import { getStorage } from 'firebase-admin/storage';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { createDonationService } from './service.js';
+import { getAuth } from 'firebase-admin/auth';
+import { verifiedStaffActor } from './actor.js';
 import { MAX_SLIP_BYTES } from './slip.js';
 
 const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
@@ -135,14 +137,10 @@ export const submitDonation = onCall(
 export const getDonationTaxDetails = onCall(
   { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
   async (request) => {
-    if (!request.auth) throw new HttpsError('unauthenticated', 'ต้องเข้าสู่ระบบก่อน');
+    const actor = await staffActor(request);
     await enforceDonationRateLimit(request, 'read_tax', 120, 60 * 60 * 1000);
     return service().getTaxDetails(
-      {
-        uid: request.auth.uid,
-        email: typeof request.auth.token?.email === 'string' ? request.auth.token.email : null,
-        claims: request.auth.token as unknown as Record<string, unknown>,
-      },
+      actor,
       { donationId: request.data?.donationId, purpose: request.data?.purpose },
     );
   },
@@ -157,14 +155,10 @@ export const getDonationTaxDetails = onCall(
 export const updateDonationWorkflowStatus = onCall(
   { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
   async (request) => {
-    if (!request.auth) throw new HttpsError('unauthenticated', 'ต้องเข้าสู่ระบบก่อน');
+    const actor = await staffActor(request);
     await enforceDonationRateLimit(request, 'status', 300, 60 * 60 * 1000);
     return service().updateWorkflowStatus(
-      {
-        uid: request.auth.uid,
-        email: typeof request.auth.token?.email === 'string' ? request.auth.token.email : null,
-        claims: request.auth.token as unknown as Record<string, unknown>,
-      },
+      actor,
       {
         donationId: request.data?.donationId,
         toStatus: request.data?.toStatus,
@@ -175,19 +169,18 @@ export const updateDonationWorkflowStatus = onCall(
   },
 );
 
-const staffActor = (request: { auth?: { uid: string; token?: Record<string, unknown> } }) => {
-  if (!request.auth) throw new HttpsError('unauthenticated', 'ต้องเข้าสู่ระบบก่อน');
-  return {
-    uid: request.auth.uid,
-    email: typeof request.auth.token?.email === 'string' ? request.auth.token.email : null,
-    claims: request.auth.token as Record<string, unknown>,
-  };
-};
+/**
+ * Every staff-facing callable goes through here, and it asks Auth who the
+ * caller is now rather than trusting an ID token that can be up to an hour
+ * old. See actor.ts for why.
+ */
+const staffActor = (request: { auth?: { uid: string; token?: Record<string, unknown> } }) =>
+  verifiedStaffActor(getAuth(), request);
 
 export const amendDonation = onCall(
   { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
   async (request) => {
-    const actor = staffActor(request);
+    const actor = await staffActor(request);
     await enforceDonationRateLimit(request, 'amend', 300, 60 * 60 * 1000);
     return service().amend(actor, {
       donationId: request.data?.donationId,
@@ -205,7 +198,7 @@ export const amendDonation = onCall(
 export const releaseSlipHash = onCall(
   { region, maxInstances: 2, invoker: 'public', enforceAppCheck: true },
   async (request) => {
-    const actor = staffActor(request);
+    const actor = await staffActor(request);
     await enforceDonationRateLimit(request, 'release_slip', 20, 60 * 60 * 1000);
     return service().releaseSlipHash(actor, {
       donationId: request.data?.donationId,
@@ -217,7 +210,7 @@ export const releaseSlipHash = onCall(
 export const upsertScholarshipFund = onCall(
   { region, maxInstances: 2, invoker: 'public', enforceAppCheck: true },
   async (request) => {
-    const actor = staffActor(request);
+    const actor = await staffActor(request);
     await enforceDonationRateLimit(request, 'fund', 60, 60 * 60 * 1000);
     return service().upsertFund(actor, { fundId: request.data?.fundId, fund: request.data?.fund });
   },
@@ -232,7 +225,7 @@ export const upsertScholarshipFund = onCall(
 export const createFundQrUploadUrl = onCall(
   { region, maxInstances: 2, invoker: 'public', enforceAppCheck: true },
   async (request) => {
-    const actor = staffActor(request);
+    const actor = await staffActor(request);
     await enforceDonationRateLimit(request, 'fund_qr', 60, 60 * 60 * 1000);
     return service().buildFundQrUpload(
       actor,
@@ -293,7 +286,7 @@ export const createSlipUploadUrl = onCall(
 export const getDonationAmendments = onCall(
   { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
   async (request) => {
-    const actor = staffActor(request);
+    const actor = await staffActor(request);
     await enforceDonationRateLimit(request, 'read_amendments', 300, 60 * 60 * 1000);
     return service().getAmendments(actor, { donationId: request.data?.donationId });
   },

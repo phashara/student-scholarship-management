@@ -596,6 +596,16 @@ export function createDonationService(deps: DonationServiceDeps) {
     return db.runTransaction(async (tx) => {
       const donationSnap = await tx.get(donationRef);
       if (!donationSnap.exists) throw new HttpsError('not-found', 'ไม่พบรายการบริจาคนี้');
+
+      // Only after a reject (spec 7.6). Releasing the fingerprint of a
+      // donation that still counts lets the same transfer be submitted and
+      // verified a second time, so the fund -- and the memo built from it --
+      // reports double what was actually given.
+      if (donationSnap.get('workflowStatus') !== 'rejected') {
+        throw new HttpsError('failed-precondition',
+          'ปลดล็อกสลิปได้เฉพาะรายการที่ปฏิเสธแล้ว กรุณาเปลี่ยนสถานะเป็นปฏิเสธก่อน');
+      }
+
       const slipHash = String(donationSnap.get('slipSha256') || '');
       if (slipHash) tx.delete(db.doc(`used_slip_hashes/${slipHash}`));
 

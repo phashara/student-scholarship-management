@@ -165,3 +165,38 @@ test('a missing fund fails the transition instead of silently skipping the accou
   await assert.rejects(() => verify(donationId));
   assert.equal((await getDonation(donationId)).workflowStatus, 'submitted');
 });
+
+// I3 from the final review: releaseSlipHash had no status guard, and the
+// button rendered on every row. Deleting the fingerprint of a donation that is
+// already counted lets the same transfer be submitted and verified again, so
+// the fund reports double what was actually given -- and that figure goes onto
+// the memo. Spec 7.6 frames this as the escape hatch after a reject; now it is
+// one.
+test('the slip fingerprint cannot be released while the donation still counts', async () => {
+  await service.updateWorkflowStatus(donationAdmin,
+    { donationId, toStatus: 'verified_in_faculty' });
+
+  await assert.rejects(
+    () => service.releaseSlipHash(donationAdmin, { donationId, reason: 'กดผิด' }),
+    (e) => e.code === 'failed-precondition');
+
+  // The fingerprint survives, so the same transfer still cannot be submitted
+  // a second time and counted twice.
+  await assert.rejects(() => service.submit(anon, payload(randomUUID(), 0x20)));
+  assert.equal((await auditFor(donationId, 'release_slip_hash')).length, 0);
+});
+
+test('a submitted donation cannot have its fingerprint released either', async () => {
+  await assert.rejects(
+    () => service.releaseSlipHash(donationAdmin, { donationId, reason: 'ยังไม่ได้ตรวจ' }),
+    (e) => e.code === 'failed-precondition');
+});
+
+test('releasing after a reject is allowed and leaves its audit record', async () => {
+  await service.updateWorkflowStatus(donationAdmin, { donationId, toStatus: 'rejected' });
+
+  const out = await service.releaseSlipHash(donationAdmin,
+    { donationId, reason: 'สลิปซ้ำกับรายการอื่น' });
+  assert.equal(out.released, true);
+  assert.equal((await auditFor(donationId, 'release_slip_hash')).length, 1);
+});

@@ -160,6 +160,9 @@ test('amending writes one audit record naming the field but not its value', asyn
 
 test('releasing a slip hash lets the same slip be submitted again', async () => {
   await assert.rejects(() => service.submit(anon, payload(randomUUID())));
+  // Rejecting first is now required: a release while the donation still counts
+  // would let one transfer be counted twice (spec 7.6).
+  await service.updateWorkflowStatus(donationAdmin, { donationId, toStatus: 'rejected' });
   await service.releaseSlipHash(donationAdmin, { donationId, reason: 'ให้กรอกใหม่' });
   const again = await service.submit(anon, payload(randomUUID()));
   assert.ok(again.referenceCode);
@@ -167,6 +170,7 @@ test('releasing a slip hash lets the same slip be submitted again', async () => 
 });
 
 test('releasing a slip hash requires a reason and is audited', async () => {
+  await service.updateWorkflowStatus(donationAdmin, { donationId, toStatus: 'rejected' });
   await assert.rejects(() => service.releaseSlipHash(donationAdmin, { donationId, reason: '' }));
   assert.equal((await auditFor(donationId, 'release_slip_hash')).length, 0);
   await service.releaseSlipHash(donationAdmin, { donationId, reason: 'ให้กรอกใหม่' });

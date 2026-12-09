@@ -220,10 +220,15 @@ export const DonationAdminDashboard: React.FC = () => {
                     <button type="button" className="text-[#007AFF]" onClick={() => setAmending(row)}>
                       แก้ไข{row.amendmentCount ? ` (${row.amendmentCount})` : ''}
                     </button>
-                    <button type="button" className="text-[#FF9500]" disabled={busyId === row.id}
-                      onClick={() => release(row)}>
-                      ปลดล็อกสลิป
-                    </button>
+                    {/* Only on a rejected donation: the callable refuses
+                        otherwise, and a button that is always there invites the
+                        mis-click that double-counts a transfer. */}
+                    {row.workflowStatus === 'rejected' && (
+                      <button type="button" className="text-[#FF9500]" disabled={busyId === row.id}
+                        onClick={() => release(row)}>
+                        ปลดล็อกสลิป
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
