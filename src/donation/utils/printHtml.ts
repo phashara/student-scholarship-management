@@ -78,7 +78,7 @@ const BASE_CSS = `
   h2 { font-size: 10pt; }
   .muted { color: #6c6c70; }
   .boxes { letter-spacing: 2pt; font-family: 'Courier New', monospace; }
-  .slip { display: block; margin: 6pt auto 0; max-width: 100%; max-height: 125mm; object-fit: contain; }
+  .slip { display: block; margin: 6pt auto 0; max-width: 100%; max-height: 105mm; object-fit: contain; }
   .signature { margin-top: 10pt; }
   h1, h2 { line-height: 1.4; }
   @page { size: A4 portrait; margin: 10mm; }

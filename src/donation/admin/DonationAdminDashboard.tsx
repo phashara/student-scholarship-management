@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { auth } from '../../firebase';
 import {
@@ -8,6 +8,13 @@ import {
 } from '../adminService';
 import { AmendDonationModal } from './AmendDonationModal';
 import { FundManagementSection } from './FundManagementSection';
+
+/** Lazy: the print path pulls in Firebase Storage, which most sessions on this
+ * page never touch. */
+const DonationIntakePrintModal = React.lazy(() => import('./DonationIntakePrintModal'));
+
+const ACADEMIC_YEAR = '2569';
+const PRINT_HEADER_ORG = 'คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร';
 
 const control = 'rounded-lg border border-[#C7C7CC] px-3 py-2 text-sm';
 
@@ -20,6 +27,7 @@ export const DonationAdminDashboard: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [amending, setAmending] = useState<DonationRow | null>(null);
+  const [printing, setPrinting] = useState<DonationRow | null>(null);
   /** Held in component state only, never cached: it is fetched per view and
    * every fetch is audited server-side. */
   const [taxShown, setTaxShown] = useState<{ id: string; details: TaxDetails | null } | null>(null);
@@ -104,6 +112,18 @@ export const DonationAdminDashboard: React.FC = () => {
     <div className="mx-auto max-w-6xl p-6">
       {amending && (
         <AmendDonationModal donation={amending} onClose={() => setAmending(null)} onSaved={reload} />
+      )}
+      {printing && (
+        <Suspense fallback={null}>
+          <DonationIntakePrintModal
+            donation={printing}
+            fundTitle={funds.find((f) => f.id === printing.fundId)?.title || printing.fundId}
+            printHeaderOrgName={PRINT_HEADER_ORG}
+            academicYear={ACADEMIC_YEAR}
+            actorEmail={user.email || ''}
+            onClose={() => setPrinting(null)}
+          />
+        </Suspense>
       )}
 
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -194,6 +214,9 @@ export const DonationAdminDashboard: React.FC = () => {
                         → {WORKFLOW_LABELS[next]}
                       </button>
                     ))}
+                    <button type="button" className="text-[#007AFF]" onClick={() => setPrinting(row)}>
+                      พิมพ์แบบฟอร์ม
+                    </button>
                     <button type="button" className="text-[#007AFF]" onClick={() => setAmending(row)}>
                       แก้ไข{row.amendmentCount ? ` (${row.amendmentCount})` : ''}
                     </button>
