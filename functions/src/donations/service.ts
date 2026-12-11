@@ -383,10 +383,25 @@ export function createDonationService(deps: DonationServiceDeps) {
     let bytes: Buffer;
     try {
       [bytes] = await file.download();
-    } catch {
-      // The donation says there is a slip and the object is gone: the
-      // operator needs to know that, not a blank box on the form.
-      throw new HttpsError('not-found', 'ไฟล์สลิปหายไปจากที่เก็บ กรุณาติดต่อผู้ดูแลระบบ');
+    } catch (failure) {
+      // Every failure here used to be reported as not-found, which read as
+      // "the file is gone" when the real answer was "this service account may
+      // not read it". The two call for opposite actions -- ask the donor for
+      // the slip again, or fix a permission -- and telling them apart from the
+      // message is the whole point of reporting it at all.
+      const status = Number((failure as { code?: unknown })?.code);
+      const detail = String((failure as Error)?.message || failure);
+      if (status === 403) {
+        throw new HttpsError(
+          'permission-denied',
+          'ระบบไม่มีสิทธิ์อ่านไฟล์สลิปในที่เก็บ ไฟล์อาจยังอยู่ กรุณาแจ้งผู้ดูแลระบบให้ตรวจสิทธิ์',
+        );
+      }
+      if (status === 404) {
+        throw new HttpsError('not-found', 'ไฟล์สลิปหายไปจากที่เก็บ กรุณาติดต่อผู้ดูแลระบบ');
+      }
+      // Neither: say so rather than guess, and keep the reason readable.
+      throw new HttpsError('internal', `อ่านไฟล์สลิปไม่สำเร็จ: ${detail.slice(0, 200)}`);
     }
 
     const [metadata] = await file.getMetadata().catch(() => [{ contentType: '' }] as const);

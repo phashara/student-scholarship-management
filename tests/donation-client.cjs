@@ -449,3 +449,15 @@ test('a donation carries its slip storage error, and the print modal shows it', 
   const modal = fs.readFileSync('src/donation/admin/DonationIntakePrintModal.tsx', 'utf8');
   assert.match(modal, /donation\.slipStorageError/, 'the print modal never shows the stored reason');
 });
+
+// The signed-URL upload failing silently fell back to sending the bytes inline,
+// which is why staging_slips/ was empty while the donation looked fine: nobody
+// -- not the donor, not the log, not the next engineer -- was told the upload
+// had been refused. That silence hid a permission fault for an afternoon.
+test('an upload that falls back to inline bytes says so', () => {
+  const service = fs.readFileSync('src/donation/donationService.ts', 'utf8');
+  const fallback = service.match(/\} catch[\s\S]{0,500}?bytesBase64/);
+  assert.ok(fallback, 'the inline fallback is gone');
+  assert.match(fallback[0], /catch \(\w+\)/, 'the upload failure is still discarded unread');
+  assert.match(fallback[0], /console\.warn|console\.error/, 'the upload failure is never reported');
+});
