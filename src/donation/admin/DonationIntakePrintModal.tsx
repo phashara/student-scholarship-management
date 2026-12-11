@@ -13,9 +13,9 @@ type Props = {
 };
 
 /**
- * The A4 form staff print and staple to the memo. The faculty issues no
- * receipts, so this sheet plus the donor's slip is the entire handover to the
- * finance division.
+ * The A4 form staff print and staple to the memo. The faculty issues the
+ * receipt itself and posts it, so this sheet plus the donor's slip is what the
+ * person writing the receipt works from.
  *
  * Receipt details are fetched with purpose 'print', which is recorded
  * server-side: paper leaves the building, and the audit trail is the only
@@ -28,6 +28,11 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
   const [error, setError] = useState<string | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [slipMissing, setSlipMissing] = useState(false);
+  /** The reason the slip fetch failed, shown on screen. The first production
+   *  failure left nothing to diagnose from: the error was discarded here and
+   *  the server log showed the callable was never reached, so neither side
+   *  knew what the browser had actually refused to do. */
+  const [slipError, setSlipError] = useState<string | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
@@ -39,16 +44,21 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
 
         let slipDataUrl: string | null = null;
         try {
-          // Through the callable, not the bucket: a direct download needs a
-          // CORS rule set by hand on the bucket, and while that is missing
-          // every form prints with an empty slip box. This path also records
-          // who looked at the image, which a bucket read never did.
+          // Through the callable, not the bucket: a browser download of a
+          // private object needs a rule someone has to set by hand in a
+          // console, and this path also records who looked at the image,
+          // which a bucket read never did.
           const { data: slip } = await loadSlipImage({ donationId: donation.id });
           slipDataUrl = `data:${slip.contentType || 'image/jpeg'};base64,${slip.base64}`;
-        } catch {
+        } catch (slipFailure) {
           // Still not fatal: the form is worth printing with a labelled blank
           // where the slip would go, so staff can attach a copy by hand.
-          if (!cancelled) setSlipMissing(true);
+          const err = slipFailure as { code?: string; message?: string };
+          console.error('[donation] slip image fetch failed', slipFailure);
+          if (!cancelled) {
+            setSlipMissing(true);
+            setSlipError([err?.code, err?.message].filter(Boolean).join(' · ') || String(slipFailure));
+          }
         }
 
         if (cancelled) return;
@@ -144,7 +154,12 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
         {slipMissing && (
           <p className="mt-4 rounded-xl border border-[#FF9500] bg-[#FFF8EC] p-3 text-sm">
             ดึงภาพสลิปไม่สำเร็จ แบบฟอร์มจะพิมพ์โดยเว้นช่องสลิปไว้
-            หากเพิ่งติดตั้งระบบ ให้ตรวจสอบการตั้งค่า CORS ของ bucket (prerequisite P4)
+            กรุณาแนบสำเนาสลิปด้วยตนเอง หรือตรวจสอบกับผู้บริจาคว่าแนบสลิปสำเร็จหรือไม่
+            {slipError && (
+              <span className="mt-2 block break-words font-mono text-xs text-[#6C6C70]">
+                สาเหตุ: {slipError}
+              </span>
+            )}
           </p>
         )}
 

@@ -57,6 +57,13 @@ const donationPayload = (fund, token) => ({
     donorDisplayName: 'ผู้บริจาคทดสอบ', isAnonymousPublic: false,
     amount: '5000', transferDate: '2026-12-09', transferTime: '09:00',
     submissionToken: token, pdpaConsent: true,
+    taxDetails: {
+    // Asked of both tracks: the faculty issues a receipt for every donation and
+    // posts it to this address.
+    taxReceiptName: 'นายทดสอบ ใจดี',
+    receiptDeliveryAddress: '99 ถนนทดสอบ ตำบลในเมือง อำเภอเมือง พิษณุโลก 65000',
+    phone: '0812345678',
+    },
   },
   slipBytes: SLIP,
 });
@@ -200,4 +207,37 @@ test('only admin may ask for a QR upload', async () => {
   await assert.rejects(
     () => service.buildFundQrUpload(donationAdmin, { fundId, contentType: 'image/png' }),
     (e) => e.code === 'permission-denied');
+});
+
+// The 403 the faculty hit after the Auth permission was fixed. Every actor
+// above carries `email_verified` inside its custom claims, and Firebase never
+// puts it there: `email_verified` is a token claim, while actor.claims is
+// `user.customClaims`. Both guards read it from the wrong place, so they were
+// false for every real caller and no staff callable could be used at all.
+// These actors carry what Auth actually stores.
+const realSuperAdmin = { uid: 'u-a', email: 'a@nu.ac.th', claims: { admin: true } };
+const realDonationAdmin = { uid: 'u-da', email: 'd@nu.ac.th', claims: { donation_admin: true } };
+const realOutsider = { uid: 'u-x', email: 'x@nu.ac.th', claims: { scholarship_admin: true } };
+
+test('an admin whose claims come from Auth, not from a token, can set up a fund', async () => {
+  const saved = await service.upsertFund(realSuperAdmin, { fund: validFund() });
+  assert.ok(saved.fundId, 'the fund was refused for an account Auth reports as an admin');
+});
+
+test('a donation admin whose claims come from Auth is past the permission gate', async () => {
+  const created = await service.upsertFund(realSuperAdmin, { fund: validFund() });
+  // The donation does not exist, so this must fail -- but on the absence,
+  // never on the role. permission-denied here would mean the guard is reading
+  // the role from somewhere Auth does not store it.
+  await assert.rejects(
+    () => service.getAmendments(realDonationAdmin, { donationId: `${created.fundId}-absent` }),
+    (e) => e.code !== 'permission-denied',
+  );
+});
+
+test('an account with neither role is still refused', async () => {
+  await assert.rejects(
+    () => service.upsertFund(realOutsider, { fund: validFund() }),
+    (e) => e.code === 'permission-denied',
+  );
 });

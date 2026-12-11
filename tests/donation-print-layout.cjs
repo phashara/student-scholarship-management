@@ -84,13 +84,16 @@ test('track 1 shows the 13-digit id in separated boxes', () => {
   assert.ok(html.includes('1234567890121') || /<span class="digit">1<[\s\S]*<span class="digit">2</.test(html));
 });
 
-test('track 2 shows the no-deduction line and never a tax id box', () => {
-  const html = p.buildIntakeFormHtml(data({
-    taxTrack: 'no_tax_deduction',
-    taxId: '', taxReceiptName: '', receiptDeliveryAddress: '',
-  }));
-  assert.ok(html.includes('ไม่ประสงค์ขอลดหย่อนภาษี'));
-  assert.ok(!html.includes('เลขผู้เสียภาษี'));
+// The form used to tell staff that a donor who declined the deduction needed
+// no document at all. The faculty issues a receipt for every donation and
+// posts it, so the form has to carry the address it goes to -- a printed form
+// that withholds it leaves staff to chase the donor by phone.
+test('track 2 prints the address the receipt is posted to, and never a tax id box', () => {
+  const html = p.buildIntakeFormHtml(data({ taxTrack: 'no_tax_deduction', taxId: '' }));
+  assert.ok(html.includes('99 หมู่ 9'), 'the delivery address is missing from the form');
+  assert.ok(html.includes('นายทดสอบ ใจดี'), 'the name for the receipt is missing');
+  assert.ok(!html.includes('เลขผู้เสียภาษี'), 'a taxpayer id box was printed');
+  assert.ok(!html.includes('ไม่ต้องออกเอกสาร'), 'the form still says no document is needed');
 });
 
 // A track-2 form that still carried a taxpayer id would leak the one value

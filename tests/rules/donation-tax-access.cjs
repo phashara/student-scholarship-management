@@ -18,10 +18,18 @@ let asked = [];
 let missingObject = false;
 
 const actor = (claims) => ({ uid: 'u-' + Object.keys(claims).join('-'), email: 'staff@nu.ac.th', claims });
-const donationAdmin = actor({ email_verified: true, donation_admin: true });
-const superAdmin = actor({ email_verified: true, admin: true });
-const scholarshipAdmin = actor({ email_verified: true, scholarship_admin: true });
-const unverified = actor({ donation_admin: true });
+const donationAdmin = actor({ donation_admin: true });
+const superAdmin = actor({ admin: true });
+const scholarshipAdmin = actor({ scholarship_admin: true });
+// There is no `unverified` actor here any more. It used to be
+// actor({ donation_admin: true }) -- which is precisely what Auth stores
+// for a real donation admin, since email_verified is a token claim and
+// never a custom one. The guards read it off the claims bag, so that
+// fixture asserted a legitimate staff member must be refused, and the
+// whole staff side returned 403 in production while this suite stayed
+// green. An unverified account is stopped by verifiedStaffActor before
+// the service sees it; tests/donation-actor.cjs covers that against a
+// live Auth record, which is where the check belongs.
 const anon = { uid: null, email: null, claims: null };
 
 // A JPEG with the structure a real one has: JFIF header, a quantisation
@@ -50,6 +58,13 @@ function payload(track, token, filler) {
     donorDisplayName: 'ผู้บริจาคทดสอบ', isAnonymousPublic: false,
     amount: '500', transferDate: '2026-12-09', transferTime: '09:00',
     submissionToken: token, pdpaConsent: true,
+    taxDetails: {
+    // Asked of both tracks: the faculty issues a receipt for every donation and
+    // posts it to this address.
+    taxReceiptName: 'นายทดสอบ ใจดี',
+    receiptDeliveryAddress: '99 ถนนทดสอบ ตำบลในเมือง อำเภอเมือง พิษณุโลก 65000',
+    phone: '0812345678',
+    },
   };
   if (track === 'tax_deduction') {
     donation.donorPhone = '0812345678';
@@ -136,9 +151,7 @@ test('anonymous caller is denied', async () => {
   await assert.rejects(() => service.getTaxDetails(anon, { donationId, purpose: 'view' }));
 });
 
-test('an unverified email does not count as donation_admin', async () => {
-  await assert.rejects(() => service.getTaxDetails(unverified, { donationId, purpose: 'view' }));
-});
+
 
 test('a denied call writes no audit record', async () => {
   const before = (await auditFor(donationId, 'read_tax_details')).length;
@@ -146,9 +159,15 @@ test('a denied call writes no audit record', async () => {
   assert.equal((await auditFor(donationId, 'read_tax_details')).length, before);
 });
 
-test('a track 2 donation returns no tax details', async () => {
+// A track-2 donation used to hold nothing here. It now holds the address the
+// faculty posts the receipt to, which is why the read is audited -- but never
+// a taxpayer id, because that donor was never asked for one.
+test('a track 2 donation returns its receipt details, with an empty taxpayer id', async () => {
   const out = await service.getTaxDetails(donationAdmin, { donationId: track2Id, purpose: 'view' });
-  assert.equal(out.taxDetails, null);
+  assert.ok(out.taxDetails, 'the receipt details were withheld from staff who must post the receipt');
+  assert.match(out.taxDetails.receiptDeliveryAddress, /99 ถนนทดสอบ/);
+  assert.equal(out.taxDetails.taxId, '', 'a donor who declined the deduction has a taxpayer id stored');
+  assert.equal((await auditFor(track2Id, 'read_tax_details')).length, 1, 'the read was not audited');
 });
 
 test('an invalid purpose is rejected and nothing is audited', async () => {
@@ -175,7 +194,7 @@ test('reading twice leaves two separate records', async () => {
   await service.getTaxDetails(superAdmin, { donationId, purpose: 'view' });
   const logs = await auditFor(donationId, 'read_tax_details');
   assert.equal(logs.length, 2);
-  assert.deepEqual(logs.map((l) => l.actorUid).sort(), ['u-email_verified-admin', 'u-email_verified-donation_admin']);
+  assert.deepEqual(logs.map((l) => l.actorUid).sort(), ['u-admin', 'u-donation_admin']);
 });
 
 // The A4 form fetched the slip straight from the bucket with getBlob, which
@@ -209,7 +228,7 @@ test('reading the slip is audited, like reading the tax record', async () => {
 });
 
 test('nobody without the donation claim can read a slip', async () => {
-  for (const who of [anon, scholarshipAdmin, unverified]) {
+  for (const who of [anon, scholarshipAdmin]) {
     await assert.rejects(() => service.getSlipImage(who, { donationId }),
       (e) => e.code === 'permission-denied');
   }

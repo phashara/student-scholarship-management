@@ -59,9 +59,9 @@ const taxIdBoxes = (taxId: string): string =>
 
 /**
  * The A4 intake form staff staple to the memo they send to the finance
- * division (spec 7.12). The faculty issues no receipts; this sheet plus the
- * donor's slip is the whole handover, so it has to be complete, readable and
- * exactly one page.
+ * division (spec 7.12). The faculty issues the receipt for every donation and
+ * posts it, so this sheet plus the donor's slip is what that is written from --
+ * it has to be complete, readable and exactly one page.
  *
  * Pure and exported on its own so the layout can be asserted without a
  * browser — the one-page requirement is the kind that silently regresses.
@@ -81,7 +81,13 @@ export function buildIntakeFormHtml(data: IntakeFormData): string {
         ${cell('โทรศัพท์ (ใบเสร็จ)', data.phone)}
         <tr><th>ช่องทางรับเอกสาร</th><td>${escapeHtml(DELIVERY_LABELS[String(data.deliveryPreference)] || '—')}</td></tr>
       </table>`
-    : `<p class="note">ผู้บริจาค<strong>ไม่ประสงค์ขอลดหย่อนภาษี</strong> จึงไม่ต้องออกเอกสารให้</p>`;
+    : `<p class="note">ผู้บริจาค<strong>ไม่ประสงค์ขอลดหย่อนภาษี</strong>
+        — ออกใบเสร็จรับเงินตามปกติและจัดส่งตามที่อยู่ด้านล่าง</p>
+      <table class="kv">
+        ${cell('ชื่อบนใบเสร็จ', data.taxReceiptName)}
+        ${cell('ที่อยู่จัดส่งใบเสร็จ', data.receiptDeliveryAddress, ADDRESS_MAX)}
+        ${cell('โทรศัพท์ (ใบเสร็จ)', data.phone)}
+      </table>`;
 
   const slipBlock = data.slipDataUrl
     ? `<img class="slip" src="${escapeHtml(data.slipDataUrl)}" alt="สลิปการโอนเงิน" />`

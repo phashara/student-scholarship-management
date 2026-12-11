@@ -155,11 +155,11 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
 
       <fieldset className="space-y-3">
         <legend className="text-sm font-medium text-[#1C1C1E]">
-          ต้องการใบเสร็จเพื่อลดหย่อนภาษีหรือไม่ <span className="text-[#FF3B30]">*</span>
+          ต้องการใช้สิทธิ์ลดหย่อนภาษีหรือไม่ <span className="text-[#FF3B30]">*</span>
         </legend>
         {[
-          { key: 'tax_deduction', label: 'ต้องการ (ต้องกรอกข้อมูลสำหรับออกใบเสร็จ)' },
-          { key: 'no_tax_deduction', label: 'ไม่ต้องการ' },
+          { key: 'tax_deduction', label: 'ต้องการ (ต้องกรอกเลขประจำตัวผู้เสียภาษีและที่อยู่)' },
+          { key: 'no_tax_deduction', label: 'ไม่ต้องการ (คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร ออกใบเสร็จรับเงินให้ตามปกติ)' },
         ].map((option) => (
           <label key={option.key} className="flex items-start gap-2 text-sm">
             <input
@@ -271,8 +271,14 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
         />
       </Row>
 
-      {value.taxTrack === 'tax_deduction' && (
-        <TaxTrackFields value={value} errors={shown} disabled={busy} onChange={patch} />
+      {(value.taxTrack === 'tax_deduction' || value.taxTrack === 'no_tax_deduction') && (
+        <TaxTrackFields
+          value={value}
+          errors={shown}
+          disabled={busy}
+          showTaxFields={value.taxTrack === 'tax_deduction'}
+          onChange={patch}
+        />
       )}
 
       <label className="flex items-start gap-2 text-sm">

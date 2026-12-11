@@ -66,16 +66,21 @@ function toCallablePayload(input: DonationFormInput) {
     const value = input[key]?.trim();
     if (value) donation[key] = value;
   }
+  // Both tracks: the faculty issues a receipt for every donation and posts it
+  // to the address given here. Only the deduction's own fields are added for
+  // the donor who claimed it -- the server refuses a taxpayer id on the other
+  // track, so none is ever put in the payload.
+  const receipt: Record<string, unknown> = {
+    taxReceiptName: input.taxReceiptName?.trim(),
+    receiptDeliveryAddress: input.receiptDeliveryAddress?.trim(),
+    phone: input.phone?.trim(),
+  };
   if (input.taxTrack === 'tax_deduction') {
-    donation.taxDetails = {
-      entityType: input.entityType,
-      taxReceiptName: input.taxReceiptName?.trim(),
-      taxId: input.taxId?.trim(),
-      receiptDeliveryAddress: input.receiptDeliveryAddress?.trim(),
-      phone: input.phone?.trim(),
-      deliveryPreference: input.deliveryPreference,
-    };
+    receipt.entityType = input.entityType;
+    receipt.taxId = input.taxId?.trim();
+    receipt.deliveryPreference = input.deliveryPreference;
   }
+  donation.taxDetails = receipt;
   return donation;
 }
 
