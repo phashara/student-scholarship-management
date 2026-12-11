@@ -102,12 +102,14 @@ test('no staff callable reads its claims straight off the ID token', () => {
   assert.equal(/claims:\s*request\.auth\.token/.test(src), false,
     'an actor is being built from token claims instead of live Auth');
   assert.ok(src.includes('verifiedStaffActor(getAuth(), request)'));
-  // All seven staff-facing callables: amend, releaseSlipHash, upsertFund,
-  // createFundQrUploadUrl, getDonationAmendments, getDonationTaxDetails and
-  // updateDonationWorkflowStatus. The two public ones (submitDonation,
-  // createSlipUploadUrl) take no actor at all.
+  // All nine staff-facing callables: amend, releaseSlipHash, upsertFund,
+  // createFundQrUploadUrl, getDonationAmendments, getDonationTaxDetails,
+  // getDonationSlipImage, updateDonationWorkflowStatus and attachDonationSlip.
+  // The two public ones (submitDonation, createSlipUploadUrl) take no actor at
+  // all. The count is the point: a new staff callable that forgets the session
+  // check fails here rather than shipping.
   const uses = (src.match(/await staffActor\(request\)/g) || []).length;
-  assert.equal(uses, 8, `expected 8 staff callables to verify the session, found ${uses}`);
+  assert.equal(uses, 9, `expected 9 staff callables to verify the session, found ${uses}`);
 });
 
 // The 503 the faculty hit when saving the first fund. verifiedStaffActor

@@ -214,6 +214,55 @@ export const getDonationTaxDetails = onCall(
  * leaves the record and its audit trail in place. Hard deletion would destroy
  * the only evidence of what the faculty told the finance division.
  */
+/**
+ * Puts a slip back on a donation whose image was lost.
+ *
+ * Staff-only, and the one repair for a donation recorded without its evidence:
+ * the alternative was a second donation document for the same transfer, which
+ * would have counted the money twice. The object is written after the
+ * transaction commits, exactly as submitDonation does, and a failed write is
+ * recorded on the donation rather than hidden -- the whole reason this function
+ * had to exist is that such a failure once went unseen.
+ */
+export const attachDonationSlip = onCall(
+  { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true, memory: '512MiB' },
+  async (request) => {
+    const actor = await staffActor(request);
+    await enforceDonationRateLimit(request, 'attach_slip', 60, 60 * 60 * 1000);
+
+    const { bytes, stagingPath } = await resolveSlipBytes(request.data?.slip);
+    const result = await service().attachSlip(actor, {
+      donationId: request.data?.donationId,
+      slipBytes: bytes,
+      reason: request.data?.reason,
+    });
+
+    try {
+      const route = await saveSlipObject(result.slipStoragePath, bytes, result.slipMimeType);
+      console.log(
+        `[donation] slip attached id=${request.data?.donationId} `
+        + `attempt=${result.attempt} via=${route}`,
+      );
+      if (stagingPath) {
+        await getStorage().bucket().file(stagingPath).delete({ ignoreNotFound: true })
+          .catch(() => undefined);
+      }
+    } catch (error) {
+      // The id the service already validated and wrote against, not one
+      // parsed back out of the path.
+      await service().recordSlipStorageFailure(
+        String(request.data?.donationId || ''),
+        String((error as Error)?.message || error));
+      throw new HttpsError(
+        'internal',
+        'บันทึกไฟล์สลิปลงที่เก็บไม่สำเร็จ ข้อมูลรายการไม่เปลี่ยน กรุณาลองใหม่หรือแจ้งผู้ดูแลระบบ',
+      );
+    }
+
+    return { slipStoragePath: result.slipStoragePath, attempt: result.attempt };
+  },
+);
+
 export const updateDonationWorkflowStatus = onCall(
   { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
   async (request) => {

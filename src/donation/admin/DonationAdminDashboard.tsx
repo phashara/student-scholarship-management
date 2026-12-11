@@ -12,6 +12,7 @@ import { FundManagementSection } from './FundManagementSection';
 /** Lazy: the print path pulls in Firebase Storage, which most sessions on this
  * page never touch. */
 const DonationIntakePrintModal = React.lazy(() => import('./DonationIntakePrintModal'));
+const DonationSlipAttachModal = React.lazy(() => import('./DonationSlipAttachModal'));
 
 /**
  * Printed only when a fund has no header of its own. The per-fund value is
@@ -39,6 +40,7 @@ export const DonationAdminDashboard: React.FC = () => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [amending, setAmending] = useState<DonationRow | null>(null);
   const [printing, setPrinting] = useState<DonationRow | null>(null);
+  const [attaching, setAttaching] = useState<DonationRow | null>(null);
   /** Held in component state only, never cached: it is fetched per view and
    * every fetch is audited server-side. */
   const [taxShown, setTaxShown] = useState<{ id: string; details: TaxDetails | null } | null>(null);
@@ -132,6 +134,15 @@ export const DonationAdminDashboard: React.FC = () => {
     <div className="mx-auto max-w-6xl p-6">
       {amending && (
         <AmendDonationModal donation={amending} onClose={() => setAmending(null)} onSaved={reload} />
+      )}
+      {attaching && (
+        <Suspense fallback={null}>
+          <DonationSlipAttachModal
+            donation={attaching}
+            onClose={() => setAttaching(null)}
+            onSaved={reload}
+          />
+        </Suspense>
       )}
       {printing && (
         <Suspense fallback={null}>
@@ -240,6 +251,15 @@ export const DonationAdminDashboard: React.FC = () => {
                     <button type="button" className="text-[#007AFF]" onClick={() => setPrinting(row)}>
                       พิมพ์แบบฟอร์ม
                     </button>
+                    {/* Only on a donation whose slip never reached the bucket.
+                        Everywhere else the record already has its evidence, and
+                        a button to replace it would be an invitation. */}
+                    {row.slipStorageError && (
+                      <button type="button" className="font-semibold text-[#C2410C]"
+                        onClick={() => setAttaching(row)}>
+                        แนบสลิป
+                      </button>
+                    )}
                     <button type="button" className="text-[#007AFF]" onClick={() => setAmending(row)}>
                       แก้ไข{row.amendmentCount ? ` (${row.amendmentCount})` : ''}
                     </button>

@@ -411,6 +411,100 @@ export function createDonationService(deps: DonationServiceDeps) {
     };
   }
 
+  /**
+   * Puts a slip back on a donation that already exists.
+   *
+   * The first donations recorded a slip path while the object was never
+   * written: the runtime service account had no permission to create it. There
+   * was no way to repair that without inventing a second donation, which would
+   * have doubled the fund -- so this attaches the donor's original slip to the
+   * record that is already there.
+   *
+   * The new object takes a NEW name, every time. Overwriting an object in
+   * Cloud Storage needs delete permission, and this service account is
+   * deliberately not allowed to delete a stored slip: a slip is the evidence
+   * behind a sum of money. A fresh name also leaves the earlier attempt
+   * recoverable if it ever did get written.
+   */
+  async function attachSlip(
+    actor: Actor,
+    input: { donationId?: unknown; slipBytes?: unknown; reason?: unknown },
+  ): Promise<{ slipStoragePath: string; slipMimeType: string; attempt: number }> {
+    requireDonationAdmin(actor);
+    const donationId = requireDonationId(input?.donationId);
+
+    // Required, and not decoration: the audit row is the only record of why a
+    // donation's evidence was replaced, and "no reason given" is not one.
+    const reason = String(input?.reason ?? '').trim();
+    if (reason === '' || reason.length > 500) {
+      throw new HttpsError('invalid-argument', 'กรุณาระบุเหตุผลที่แนบสลิปใหม่ (ไม่เกิน 500 ตัวอักษร)');
+    }
+
+    const bytes = input?.slipBytes;
+    if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
+      throw new HttpsError('invalid-argument', 'ไม่พบไฟล์สลิป');
+    }
+    // Before any read or write, as in submit: the check is pure and a file
+    // that is not an image must never reach the bucket.
+    const imageType = detectSlipImageType(bytes);
+    const slipHash = sha256Hex(bytes);
+    const extension = imageType === 'image/png' ? 'png' : 'jpg';
+
+    const donationRef = db.doc(`donations/${donationId}`);
+    const slipHashRef = db.doc(`used_slip_hashes/${slipHash}`);
+
+    return db.runTransaction(async (tx) => {
+      const [donation, usedSlip] = await Promise.all([tx.get(donationRef), tx.get(slipHashRef)]);
+      if (!donation.exists) throw new HttpsError('not-found', 'ไม่พบรายการบริจาคนี้');
+
+      // The fingerprint collection is what stops one transfer being recorded
+      // twice. An attach that took a slip already standing for another
+      // donation would walk straight around it.
+      if (usedSlip.exists && String(usedSlip.get('donationId') || '') !== donationId) {
+        throw new HttpsError(
+          'already-exists',
+          'สลิปนี้ถูกใช้บันทึกการบริจาครายการอื่นไปแล้ว กรุณาตรวจสอบว่าเป็นการโอนเดียวกันหรือไม่',
+        );
+      }
+
+      const attempt = Number(donation.get('slipAttachmentCount') || 0) + 1;
+      const academicYear = String(donation.get('academicYear') || '');
+      const slipStoragePath = `donation_slips/${academicYear}/${donationId}-r${attempt}.${extension}`;
+
+      tx.set(donationRef, {
+        slipStoragePath,
+        slipSha256: slipHash,
+        slipMimeType: imageType,
+        slipFileSize: bytes.length,
+        slipAttachmentCount: attempt,
+        // Deleted, not set to null: the field means "the slip is not in the
+        // bucket", and leaving a stale value there would keep telling staff a
+        // slip is missing after they have just supplied one.
+        slipStorageError: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+
+      // The previous fingerprint is left in place on purpose. Deleting it
+      // would let that transfer be recorded again as a new donation, and the
+      // only route that may release a fingerprint is releaseSlipHash, after a
+      // rejection (spec 7.6).
+      if (!usedSlip.exists) {
+        tx.create(slipHashRef, { donationId, usedAt: FieldValue.serverTimestamp() });
+      }
+
+      writeDonationAudit(db, tx, {
+        action: 'attach_slip',
+        target: donationId,
+        actorUid: actor.uid,
+        actorEmail: actor.email,
+        fieldPath: 'slipStoragePath',
+        reason,
+      });
+
+      return { slipStoragePath, slipMimeType: imageType, attempt };
+    });
+  }
+
   async function getTaxDetails(
     actor: Actor,
     input: { donationId?: unknown; purpose?: unknown },
@@ -934,7 +1028,7 @@ export function createDonationService(deps: DonationServiceDeps) {
   }
 
   return {
-    submit, getTaxDetails, getSlipImage, recordSlipStorageFailure, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
+    submit, attachSlip, getTaxDetails, getSlipImage, recordSlipStorageFailure, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
     enforceIpRateLimit, createSlipUpload,
     upsertFund, syncPublicFundSummary, buildFundQrUpload,
   };
