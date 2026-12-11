@@ -98,12 +98,25 @@ taxpayer id arriving on the other track is refused before any other check.
 The donor gets no email and has no later lookup — the on-screen slip is their
 only artifact, and it says so.
 
-**Verified in production:** fund setup, donation submission on both tracks,
-slip upload. **Not yet exercised by a human:** printing the A4 form with a
-slip image, viewing receipt details, and marking a donation verified. The slip
-image fetch failed for one donor and is still undiagnosed — the client now
-prints the underlying reason on screen
-(phashara/student-scholarship-management#20).
+**Verified in production:** fund setup, donation submission on both tracks.
+**Not yet exercised by a human:** storing a slip image, printing the A4 form
+with one, viewing receipt details, and marking a donation verified.
+
+**The lost slips (2026-12-11).** No slip image reached the bucket for any of
+the first three donations. The runtime service account for every function in
+this project, `1021459386782-compute@`, held no Cloud Storage role at all: the
+write was refused and the donation was recorded pointing at a file that had
+never been written. Four layers swallowed the error, so the donor saw a
+printable thank-you slip implying the faculty held their transfer evidence.
+Fixed in that order: the write failure is recorded on the donation as
+`slipStorageError` and shown to staff; `getDonationSlipImage` separates 403
+from 404 instead of reporting every failure as a missing file; the donor page
+withholds the thank-you slip unless the server confirms the image was stored;
+and `attachDonationSlip` lets staff attach a slip to an existing donation
+under a new object name, since a slip is financial evidence and is never
+overwritten. The bucket now grants `1021459386782-compute@` Storage Object
+Admin, alongside the prefix-conditioned grants named Donation_slip_create,
+Donation_staging_finalize and Donation_slip_read.
 
 ## Security Audit
 - Audit report v2 completed 2026-11-05
