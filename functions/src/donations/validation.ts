@@ -64,13 +64,25 @@ function pickEnum(value: unknown, allowed: Set<string>, label: string): string {
   return value;
 }
 
+/**
+ * The receipt record. Named for the collection it lands in
+ * (`donation_tax_details`), which predates the discovery that it is needed on
+ * both tracks: the faculty issues a receipt for every donation and has to post
+ * it, so a name, an address and a phone number are asked of every donor.
+ *
+ * Only the fields the deduction itself needs are optional here, and they are
+ * present only on the deduction track. A donor who declined it is never asked
+ * for a taxpayer id, so none is stored against them -- the 13-digit id is the
+ * most sensitive thing this system holds, and the fewer rows that carry one,
+ * the smaller the harm when one leaks.
+ */
 export type TaxDetails = {
-  entityType: string;
   taxReceiptName: string;
-  taxId: string;
   receiptDeliveryAddress: string;
   phone: string;
-  deliveryPreference: string;
+  entityType?: string;
+  taxId?: string;
+  deliveryPreference?: string;
 };
 
 export type ValidatedDonation = {
@@ -91,15 +103,41 @@ export type ValidatedDonation = {
   taxDetails?: TaxDetails;
 };
 
-function validateTaxDetails(value: unknown): TaxDetails {
+function receiptFieldsOf(value: unknown): { raw: Record<string, unknown>; details: TaxDetails } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('ข้อมูลสำหรับออกใบเสร็จไม่ครบ');
   const raw = value as Record<string, unknown>;
   return {
+    raw,
+    details: {
+      taxReceiptName: requiredText(raw, 'taxReceiptName', 300, 'ชื่อสำหรับออกใบเสร็จ'),
+      receiptDeliveryAddress: requiredText(raw, 'receiptDeliveryAddress', 1000, 'ที่อยู่สำหรับรับเอกสาร'),
+      phone: requiredText(raw, 'phone', 30, 'หมายเลขโทรศัพท์'),
+    },
+  };
+}
+
+/** The receipt record for a donor who declined the deduction. */
+function validateReceiptDetails(value: unknown): TaxDetails {
+  // Checked before anything else is: a taxpayer id arriving on this track
+  // means the client and the server disagree about what was asked, and that
+  // is worth refusing whatever else the payload is missing. Storing it anyway
+  // would keep the most sensitive field in this system against someone who
+  // never needed to give it.
+  const probe = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (probe.taxId !== undefined && probe.taxId !== null && probe.taxId !== '') {
+    invalid('ผู้บริจาคที่ไม่ประสงค์ขอลดหย่อนภาษี ต้องไม่ส่งเลขประจำตัวผู้เสียภาษีมาด้วย');
+  }
+  return receiptFieldsOf(value).details;
+}
+
+/** The receipt record for a donor claiming the deduction: the same fields,
+ *  plus the ones the Revenue Department needs. */
+function validateTaxDetails(value: unknown): TaxDetails {
+  const { raw, details } = receiptFieldsOf(value);
+  return {
+    ...details,
     entityType: pickEnum(raw.entityType, ENTITY_TYPES, 'ประเภทผู้บริจาค'),
-    taxReceiptName: requiredText(raw, 'taxReceiptName', 300, 'ชื่อสำหรับออกใบเสร็จ'),
     taxId: validateThaiTaxId(raw.taxId),
-    receiptDeliveryAddress: requiredText(raw, 'receiptDeliveryAddress', 1000, 'ที่อยู่สำหรับรับเอกสาร'),
-    phone: requiredText(raw, 'phone', 30, 'หมายเลขโทรศัพท์'),
     deliveryPreference: pickEnum(raw.deliveryPreference, DELIVERY_PREFERENCES, 'ช่องทางรับเอกสาร'),
   };
 }
@@ -141,8 +179,8 @@ export function validateDonationSubmission(raw: unknown): ValidatedDonation {
     if (optionalText(input, 'donorPhone', 30, 'หมายเลขโทรศัพท์') === undefined) {
       invalid('ผู้ขอลดหย่อนภาษีต้องระบุหมายเลขโทรศัพท์');
     }
-  } else if (input.taxDetails !== undefined && input.taxDetails !== null) {
-    invalid('ผู้บริจาคที่ไม่ประสงค์ขอลดหย่อนภาษี ต้องไม่ส่งข้อมูลภาษีมาด้วย');
+  } else {
+    taxDetails = validateReceiptDetails(input.taxDetails);
   }
 
   return {

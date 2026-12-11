@@ -58,6 +58,13 @@ function payload(track, token, filler) {
     donorDisplayName: 'ผู้บริจาคทดสอบ', isAnonymousPublic: false,
     amount: '500', transferDate: '2026-12-09', transferTime: '09:00',
     submissionToken: token, pdpaConsent: true,
+    taxDetails: {
+    // Asked of both tracks: the faculty issues a receipt for every donation and
+    // posts it to this address.
+    taxReceiptName: 'นายทดสอบ ใจดี',
+    receiptDeliveryAddress: '99 ถนนทดสอบ ตำบลในเมือง อำเภอเมือง พิษณุโลก 65000',
+    phone: '0812345678',
+    },
   };
   if (track === 'tax_deduction') {
     donation.donorPhone = '0812345678';
@@ -152,9 +159,15 @@ test('a denied call writes no audit record', async () => {
   assert.equal((await auditFor(donationId, 'read_tax_details')).length, before);
 });
 
-test('a track 2 donation returns no tax details', async () => {
+// A track-2 donation used to hold nothing here. It now holds the address the
+// faculty posts the receipt to, which is why the read is audited -- but never
+// a taxpayer id, because that donor was never asked for one.
+test('a track 2 donation returns its receipt details, with an empty taxpayer id', async () => {
   const out = await service.getTaxDetails(donationAdmin, { donationId: track2Id, purpose: 'view' });
-  assert.equal(out.taxDetails, null);
+  assert.ok(out.taxDetails, 'the receipt details were withheld from staff who must post the receipt');
+  assert.match(out.taxDetails.receiptDeliveryAddress, /99 ถนนทดสอบ/);
+  assert.equal(out.taxDetails.taxId, '', 'a donor who declined the deduction has a taxpayer id stored');
+  assert.equal((await auditFor(track2Id, 'read_tax_details')).length, 1, 'the read was not audited');
 });
 
 test('an invalid purpose is rejected and nothing is audited', async () => {

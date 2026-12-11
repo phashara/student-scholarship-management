@@ -57,6 +57,13 @@ const donationPayload = (fund, token) => ({
     donorDisplayName: 'ผู้บริจาคทดสอบ', isAnonymousPublic: false,
     amount: '5000', transferDate: '2026-12-09', transferTime: '09:00',
     submissionToken: token, pdpaConsent: true,
+    taxDetails: {
+    // Asked of both tracks: the faculty issues a receipt for every donation and
+    // posts it to this address.
+    taxReceiptName: 'นายทดสอบ ใจดี',
+    receiptDeliveryAddress: '99 ถนนทดสอบ ตำบลในเมือง อำเภอเมือง พิษณุโลก 65000',
+    phone: '0812345678',
+    },
   },
   slipBytes: SLIP,
 });

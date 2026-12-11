@@ -271,8 +271,14 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
         />
       </Row>
 
-      {value.taxTrack === 'tax_deduction' && (
-        <TaxTrackFields value={value} errors={shown} disabled={busy} onChange={patch} />
+      {(value.taxTrack === 'tax_deduction' || value.taxTrack === 'no_tax_deduction') && (
+        <TaxTrackFields
+          value={value}
+          errors={shown}
+          disabled={busy}
+          showTaxFields={value.taxTrack === 'tax_deduction'}
+          onChange={patch}
+        />
       )}
 
       <label className="flex items-start gap-2 text-sm">

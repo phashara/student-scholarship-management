@@ -84,10 +84,16 @@ export function donationFormErrors(input: DonationFormInput): Record<string, str
     else if (!EMAIL_PATTERN.test(email)) errors.donorEmail = 'รูปแบบอีเมลไม่ถูกต้อง';
   }
 
-  if (input.taxTrack === 'tax_deduction') {
+  // The receipt goes to every donor, whichever track they chose, and the
+  // faculty has to post it -- so a name, an address and a phone number are
+  // asked of all of them. Only the deduction's own fields depend on the track.
+  if (input.taxTrack === 'tax_deduction' || input.taxTrack === 'no_tax_deduction') {
     require('taxReceiptName', 300, 'ชื่อสำหรับออกใบเสร็จ');
     require('receiptDeliveryAddress', 1000, 'ที่อยู่สำหรับรับเอกสาร');
     require('phone', 30, 'หมายเลขโทรศัพท์สำหรับติดต่อเรื่องเอกสาร');
+  }
+
+  if (input.taxTrack === 'tax_deduction') {
     // The server insists on this separately from the receipt phone, so the
     // form must too or the submit fails with nothing highlighted.
     require('donorPhone', 30, 'หมายเลขโทรศัพท์');
@@ -98,14 +104,13 @@ export function donationFormErrors(input: DonationFormInput): Record<string, str
     if (text(input.taxId) === '') errors.taxId = 'กรุณากรอกเลขประจำตัวผู้เสียภาษี 13 หลัก';
     else if (!isValidThaiTaxId(text(input.taxId))) errors.taxId = 'เลขประจำตัวผู้เสียภาษีไม่ถูกต้อง';
   } else if (input.taxTrack === 'no_tax_deduction') {
-    // Not merely ignored: the server refuses a track-2 submission that carries
-    // tax data, so leaving it on screen would produce a rejection the donor
-    // cannot explain. It also means no taxpayer id is sent by someone who
-    // never asked for a receipt.
-    for (const field of ['taxId', 'taxReceiptName', 'receiptDeliveryAddress', 'entityType', 'deliveryPreference'] as const) {
-      if (text(input[field]) !== '') {
-        errors[field] = 'เลือกไม่ขอลดหย่อนภาษีแล้ว จึงไม่ต้องกรอกข้อมูลส่วนนี้';
-      }
+    // Not merely ignored: the server refuses a taxpayer id on this track, so
+    // leaving one on screen would produce a rejection the donor cannot
+    // explain -- and it means no 13-digit id is sent by someone who never
+    // needed to give one. The entity type and the delivery preference exist
+    // for the deduction alone, so they are dropped rather than flagged.
+    if (text(input.taxId) !== '') {
+      errors.taxId = 'เลือกไม่ขอลดหย่อนภาษีแล้ว จึงไม่ต้องกรอกเลขประจำตัวผู้เสียภาษี';
     }
   }
 

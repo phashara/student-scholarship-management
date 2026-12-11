@@ -51,6 +51,13 @@ function payload(over = {}) {
     transferTime: '13:45',
     submissionToken: over.token || 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
     pdpaConsent: true,
+    // Asked of both tracks: the faculty issues a receipt for every donation
+    // and posts it to this address.
+    taxDetails: {
+      taxReceiptName: 'นายทดสอบ ใจดี',
+      receiptDeliveryAddress: '99 ถนนทดสอบ ตำบลในเมือง อำเภอเมือง พิษณุโลก 65000',
+      phone: '0812345678',
+    },
     ...(over.createdAt ? { createdAt: over.createdAt } : {}),
   };
   if (track === 'tax_deduction') {
@@ -125,11 +132,19 @@ test('two concurrent submits with the same slip hash create one donation', async
   assert.equal(await countDonations(), 1);
 });
 
-test('track 1 writes donation_tax_details, track 2 does not', async () => {
+// Both tracks write the locked record now: the faculty issues a receipt for
+// every donation and posts it, so every donor's address is held -- and held
+// there, where reading it is audited, rather than on the donation document
+// every donation_admin can read.
+test('both tracks write donation_tax_details, and only track 1 puts a taxpayer id in it', async () => {
   const t1 = await submit({ track: 'tax_deduction', token: randomUUID() });
   assert.equal(await taxDetailsExists(t1.donationId), true);
   const t2 = await submit({ track: 'no_tax_deduction', token: randomUUID(), slipFiller: 0x31 });
-  assert.equal(await taxDetailsExists(t2.donationId), false);
+  assert.equal(await taxDetailsExists(t2.donationId), true);
+
+  const rec = (await db.doc(`donation_tax_details/${t2.donationId}`).get()).data();
+  assert.ok(rec.receiptDeliveryAddress, 'the address the receipt is posted to was not stored');
+  assert.equal(rec.taxId, undefined, 'a donor who declined the deduction has a taxpayer id stored');
 });
 
 test('the taxpayer id is never written onto the donation document itself', async () => {

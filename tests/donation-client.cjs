@@ -33,6 +33,11 @@ const base = () => ({
   transferDate: '2026-12-09',
   transferTime: '13:45',
   pdpaConsent: true,
+  // Asked of both tracks: the faculty issues a receipt for every donation and
+  // posts it, so it needs somewhere to post it to.
+  taxReceiptName: 'นายทดสอบ ใจดี',
+  receiptDeliveryAddress: '99 ถนนทดสอบ พิษณุโลก 65000',
+  phone: '0812345678',
 });
 
 const track1 = () => ({
@@ -52,9 +57,24 @@ test('a valid form of each track reports no errors', () => {
   assert.deepEqual(c.donationFormErrors(track1()), {});
 });
 
-test('track 2 with tax fields filled reports an error before submitting', () => {
-  const e = c.donationFormErrors({ ...base(), taxTrack: 'no_tax_deduction', taxId: '1234567890121' });
-  assert.ok(e.taxId);
+test('track 2 carrying a taxpayer id reports an error before submitting', () => {
+  const e = c.donationFormErrors({ ...base(), taxId: '1234567890121' });
+  assert.ok(e.taxId, 'a taxpayer id on the no-deduction track was accepted');
+});
+
+test('track 2 must give a name, an address and a phone for the receipt', () => {
+  for (const field of ['taxReceiptName', 'receiptDeliveryAddress', 'phone']) {
+    const e = c.donationFormErrors({ ...base(), [field]: '' });
+    assert.ok(e[field], `${field} was not required on the no-deduction track`);
+  }
+});
+
+test('track 2 is not asked for the entity type or the delivery preference', () => {
+  // Those two exist for the deduction. Requiring them of a donor who declined
+  // it would ask for paperwork nobody files.
+  const e = c.donationFormErrors(base());
+  assert.equal(e.entityType, undefined);
+  assert.equal(e.deliveryPreference, undefined);
 });
 
 test('track 1 requires taxId, address and phone', () => {
@@ -337,10 +357,9 @@ test('no user-facing text in the donation UI tells anyone to configure CORS', ()
   }
 });
 
-// The faculty does not issue receipts -- the university's finance division
-// does, from the memo staff write, and it does so for every donation. So
-// "do you want a receipt?" offered the donor something the faculty cannot
-// give or withhold, and implied a donor who answers no gets no receipt. The
+// The faculty issues a receipt for every donation, whichever track the donor
+// chose. So "do you want a receipt?" offered the donor something that is not
+// theirs to decline, and implied a donor who answers no gets no receipt. The
 // only thing the answer decides is whether a taxpayer id has to be collected,
 // which is the donor's own choice to claim the deduction.
 test('the donor is asked about the tax deduction, not about getting a receipt', () => {
@@ -350,4 +369,39 @@ test('the donor is asked about the tax deduction, not about getting a receipt', 
   assert.doesNotMatch(form, /ต้องการใบเสร็จ/, 'the form still offers the donor a receipt');
   const errors = fs.readFileSync('src/donation/formErrors.ts', 'utf8');
   assert.doesNotMatch(errors, /ต้องการใบเสร็จ/, 'the validation message still offers a receipt');
+});
+
+// The receipt fieldset was shown only to donors claiming the deduction, so a
+// donor who declined it gave no address -- and the faculty, which issues a
+// receipt for every donation and posts it, had nowhere to post it to. The
+// fieldset is now shown to both, with the deduction's own fields gated inside.
+test('the receipt fieldset is shown to both tracks', () => {
+  const form = fs.readFileSync('src/donation/form/DonationForm.tsx', 'utf8');
+  assert.doesNotMatch(
+    form,
+    /taxTrack === 'tax_deduction' && \(\s*<TaxTrackFields/,
+    'the receipt fieldset is still hidden from donors who declined the deduction',
+  );
+  assert.match(form, /<TaxTrackFields/, 'the receipt fieldset is not rendered at all');
+});
+
+test('the taxpayer id is asked only of donors claiming the deduction', () => {
+  const fields = fs.readFileSync('src/donation/form/TaxTrackFields.tsx', 'utf8');
+  const gate = fields.match(/\{\s*showTaxFields\s*&&/);
+  assert.ok(gate, 'TaxTrackFields does not gate the deduction-only fields');
+  // and the note no longer tells donors the faculty is not the issuer
+  assert.doesNotMatch(fields, /คณะไม่ได้เป็นผู้ออกใบเสร็จ/);
+});
+
+test('a donation that declined the deduction still carries receipt details, and no taxpayer id', () => {
+  const service = fs.readFileSync('src/donation/donationService.ts', 'utf8');
+  // The receipt fields are set unconditionally; only the deduction's own
+  // fields sit inside the track check, so a declining donor's payload can
+  // never carry a taxpayer id.
+  const guarded = service.match(/if \(input\.taxTrack === 'tax_deduction'\) \{([\s\S]*?)\n  \}/);
+  assert.ok(guarded, 'the deduction-only fields are no longer gated by the track');
+  assert.match(guarded[1], /taxId/, 'the taxpayer id is set outside the deduction track');
+  const beforeGuard = service.slice(0, service.indexOf("if (input.taxTrack === 'tax_deduction')"));
+  assert.match(beforeGuard, /receiptDeliveryAddress/, 'the address is not collected for both tracks');
+  assert.doesNotMatch(beforeGuard, /taxId/, 'the taxpayer id is set for both tracks');
 });
