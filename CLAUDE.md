@@ -98,9 +98,12 @@ taxpayer id arriving on the other track is refused before any other check.
 The donor gets no email and has no later lookup — the on-screen slip is their
 only artifact, and it says so.
 
-**Verified in production:** fund setup, donation submission on both tracks.
-**Not yet exercised by a human:** storing a slip image, printing the A4 form
-with one, viewing receipt details, and marking a donation verified.
+**Verified in production (2026-12-11):** fund setup, donation submission on
+both tracks, storing a slip image, printing the A4 form with the image on it,
+viewing receipt details (the audited read that the printable form performs),
+and attaching a slip to an existing donation with `attachDonationSlip`.
+**Not yet exercised by a human:** marking a donation verified, rejecting one,
+and releasing a slip hash after a rejection.
 
 **The lost slips (2026-12-11).** No slip image reached the bucket for any of
 the first three donations. The runtime service account for every function in
