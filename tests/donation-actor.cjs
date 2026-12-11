@@ -107,5 +107,5 @@ test('no staff callable reads its claims straight off the ID token', () => {
   // updateDonationWorkflowStatus. The two public ones (submitDonation,
   // createSlipUploadUrl) take no actor at all.
   const uses = (src.match(/await staffActor\(request\)/g) || []).length;
-  assert.equal(uses, 7, `expected 7 staff callables to verify the session, found ${uses}`);
+  assert.equal(uses, 8, `expected 8 staff callables to verify the session, found ${uses}`);
 });

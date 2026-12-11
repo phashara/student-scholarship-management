@@ -287,3 +287,25 @@ test('every filtered donation query has a composite index declared', () => {
   assert.equal(config.firestore.indexes, 'firestore.indexes.json',
     'declared indexes that firebase.json does not deploy are no indexes at all');
 });
+
+// The printed form used to pull the slip out of the bucket with getBlob,
+// which a browser allows only once a CORS rule is set on that bucket by hand
+// -- a console step outside this repository. While it is missing every form
+// prints with an empty slip box. Nothing in the donation client may reach the
+// bucket directly again, or the prerequisite comes back.
+test('no donation client code downloads from the bucket directly', () => {
+  for (const file of sourceFiles(['src/donation'])) {
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    assert.equal(/\bgetBlob\s*\(/.test(code), false, `${file} downloads from the bucket`);
+    // getDownloadURL would equally need CORS. fundQrUrl builds a public media
+    // URL by hand for the QR, which is a world-readable object on the donor
+    // page and a different thing from the private slip.
+    assert.equal(/getDownloadURL\s*\(/.test(code), false, `${file} builds a download URL`);
+  }
+});
+
+test('the print modal asks the callable for the slip', () => {
+  const src = require('node:fs')
+    .readFileSync('src/donation/admin/DonationIntakePrintModal.tsx', 'utf8');
+  assert.ok(/loadSlipImage\(\s*\{\s*donationId/.test(stripComments(src)));
+});
