@@ -309,3 +309,45 @@ test('the print modal asks the callable for the slip', () => {
     .readFileSync('src/donation/admin/DonationIntakePrintModal.tsx', 'utf8');
   assert.ok(/loadSlipImage\(\s*\{\s*donationId/.test(stripComments(src)));
 });
+
+// The donation system shipped with no way in. Nothing in the scholarship app
+// linked to /donate/, so a donor arriving at the faculty's site could not
+// reach it without being told the URL first -- a page nobody can find is a
+// page that does not exist. The link lives in the footer, which every view of
+// the app renders.
+test('the scholarship app offers a way into the donation page', () => {
+  const app = fs.readFileSync('src/App.tsx', 'utf8');
+  const link = app.match(/href="\.\/donate\/"[\s\S]{0,900}?<\/a>/);
+  assert.ok(link, 'nothing in src/App.tsx links to the donation page');
+  assert.match(link[0], /บริจาค/, 'the link does not say in Thai where it goes');
+});
+
+// The print modal still told staff to go and set a CORS rule on the bucket
+// when the slip could not be fetched. That instruction stopped being true the
+// moment the image started coming through a callable: there is no CORS rule
+// to set any more, so the advice sends whoever reads it to a console page
+// that cannot help them, for a cause that is no longer possible.
+test('no user-facing text in the donation UI tells anyone to configure CORS', () => {
+  for (const file of sourceFiles(['src/donation'])) {
+    const body = fs.readFileSync(file, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+    assert.doesNotMatch(body, /CORS/i, `${file} still tells the reader about CORS`);
+    assert.doesNotMatch(body, /prerequisite P4/i, `${file} still cites prerequisite P4`);
+  }
+});
+
+// The faculty does not issue receipts -- the university's finance division
+// does, from the memo staff write, and it does so for every donation. So
+// "do you want a receipt?" offered the donor something the faculty cannot
+// give or withhold, and implied a donor who answers no gets no receipt. The
+// only thing the answer decides is whether a taxpayer id has to be collected,
+// which is the donor's own choice to claim the deduction.
+test('the donor is asked about the tax deduction, not about getting a receipt', () => {
+  const form = fs.readFileSync('src/donation/form/DonationForm.tsx', 'utf8');
+  const question = form.match(/ลดหย่อนภาษีหรือไม่/);
+  assert.ok(question, 'the form no longer asks about the tax deduction at all');
+  assert.doesNotMatch(form, /ต้องการใบเสร็จ/, 'the form still offers the donor a receipt');
+  const errors = fs.readFileSync('src/donation/formErrors.ts', 'utf8');
+  assert.doesNotMatch(errors, /ต้องการใบเสร็จ/, 'the validation message still offers a receipt');
+});

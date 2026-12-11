@@ -47,7 +47,7 @@ export function donationFormErrors(input: DonationFormInput): Record<string, str
 
   if (text(input.fundId) === '') errors.fundId = 'กรุณาเลือกกองทุนที่ต้องการบริจาค';
   if (input.taxTrack !== 'tax_deduction' && input.taxTrack !== 'no_tax_deduction') {
-    errors.taxTrack = 'กรุณาเลือกว่าต้องการใบเสร็จเพื่อลดหย่อนภาษีหรือไม่';
+    errors.taxTrack = 'กรุณาเลือกว่าต้องการใช้สิทธิ์ลดหย่อนภาษีหรือไม่';
   }
   require('donorDisplayName', 200, 'ชื่อผู้บริจาค');
   cap('alumniNote', 500, 'ข้อมูลศิษย์เก่า');

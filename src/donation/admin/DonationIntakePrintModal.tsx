@@ -39,10 +39,10 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
 
         let slipDataUrl: string | null = null;
         try {
-          // Through the callable, not the bucket: a direct download needs a
-          // CORS rule set by hand on the bucket, and while that is missing
-          // every form prints with an empty slip box. This path also records
-          // who looked at the image, which a bucket read never did.
+          // Through the callable, not the bucket: a browser download of a
+          // private object needs a rule someone has to set by hand in a
+          // console, and this path also records who looked at the image,
+          // which a bucket read never did.
           const { data: slip } = await loadSlipImage({ donationId: donation.id });
           slipDataUrl = `data:${slip.contentType || 'image/jpeg'};base64,${slip.base64}`;
         } catch {
@@ -144,7 +144,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
         {slipMissing && (
           <p className="mt-4 rounded-xl border border-[#FF9500] bg-[#FFF8EC] p-3 text-sm">
             ดึงภาพสลิปไม่สำเร็จ แบบฟอร์มจะพิมพ์โดยเว้นช่องสลิปไว้
-            หากเพิ่งติดตั้งระบบ ให้ตรวจสอบการตั้งค่า CORS ของ bucket (prerequisite P4)
+            กรุณาแนบสำเนาสลิปด้วยตนเอง หรือตรวจสอบกับผู้บริจาคว่าแนบสลิปสำเร็จหรือไม่
           </p>
         )}
 
