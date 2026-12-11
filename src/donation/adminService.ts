@@ -88,9 +88,9 @@ export async function listDonations(filters: {
 /**
  * The slip image, fetched through the callable rather than from the bucket.
  *
- * A direct download needs a CORS rule on the bucket, which is a console step
- * outside this repository; until it exists the browser refuses the request
- * and the printed form comes out with an empty slip box.
+ * A browser cannot download a private object without a rule someone sets by
+ * hand in a console, outside this repository. Reading the bytes server-side
+ * removes that step and leaves an audit record of who looked.
  */
 export const loadSlipImage = httpsCallable<
   { donationId: string },
