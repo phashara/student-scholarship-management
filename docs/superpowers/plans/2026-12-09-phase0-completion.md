@@ -66,13 +66,13 @@ Interfaces: serializeCsv(rows:unknown[][]):string, download helper revokes URL; 
 - [x] GREEN suites/builds and browser/render evidence; commit fix: make scholarship exports safe and readable.
 
 ## Task 7: Final review and integration
-- [ ] Create whole-branch package; one independent read-only reviewer on most capable model with Review Focus; grade by user effect, single RED→GREEN fix pass; ledger all rulings/deferreds.
-- [ ] Full root tests, lint/frontend/Functions builds, namedDB emulator/rules/lifecycle tests and output/browser checks; verify CI includes them and preserves donation checks on integration.
-- [ ] Push reviewable PR(s), inspect hosted CI, coordinate overlap with Claude. Merge PR13/new scholarship work as authorized only with compatible rollout order; do not infer permission to publish donation PR12 solely from this goal.
+- [x] Create whole-branch package; one independent read-only reviewer on most capable model with Review Focus; grade by user effect, single RED→GREEN fix pass; ledger all rulings/deferreds.
+- [x] Full root tests, lint/frontend/Functions builds, namedDB emulator/rules/lifecycle tests and output/browser checks; verify CI includes them and preserves donation checks on integration.
+- [x] Push reviewable PR(s), inspect hosted CI, coordinate overlap with Claude. Merge PR13/new scholarship work as authorized only with compatible rollout order; do not infer permission to publish donation PR12 solely from this goal.
 
 ## Task 8: Live rollout and completion audit
-- [ ] Read-only exact project/DB/roles/functions/AppCheck/config audit; record reviewed deploy manifest and projection preview counts without PII, backup/recovery and stage compatibility.
-- [ ] Deploy approved compatible Functions and indexes, execute reviewed derived-projection migration, release verified frontend, apply restrictive rules at coordinated cutover. Preserve existing production-only handlers until explicitly secured/replaced; never auto-delete unmanaged functions.
+- [x] Read-only exact project/DB/roles/functions/AppCheck/config audit; record reviewed deploy manifest and projection preview counts without PII, backup/recovery and stage compatibility.
+- [x] Deploy approved compatible Functions and indexes, execute reviewed derived-projection migration, release verified frontend, apply restrictive rules at coordinated cutover. Preserve existing production-only handlers until explicitly secured/replaced; never auto-delete unmanaged functions.
 - [ ] Verify live namedDB bindings, status DTO/no identity, directory phase/year gate, old direct reads denied, admin authority, valid production AppCheck. Enable Firestore enforcement only after real client validity evidence, with exact-action manual/approval gates if required.
 - [ ] Record deployed versions, merged SHAs, hosted CI, safe live smoke, all1–6 evidence and user policy choices. Keep goal active for any external gate; mark complete only when actual production and all requirements pass audit.
 
