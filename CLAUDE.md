@@ -40,7 +40,8 @@ Callable-only; every donation collection is `allow write: if false` in rules.
 **Always deploy by name**: `firebase deploy --only functions:<name>,functions:<name>`.
 Bare `firebase deploy --only functions` offers to DELETE every function missing
 from the source tree you deploy from — which would remove the whole donation
-set if run from a branch that predates it. 21 functions are live; `firebase
+set if run from a branch that predates it. 24 functions are live (22 callables
+and 2 Firestore triggers, counted 2026-12-11); `firebase
 functions:list` is the authority on what exists.
 
 ### Auth
