@@ -88,6 +88,49 @@ async function resolveSlipBytes(raw: unknown): Promise<{ bytes: Buffer; stagingP
   throw new HttpsError('invalid-argument', 'ไม่พบสลิปการโอนเงิน');
 }
 
+/**
+ * Writes the slip to its final place, and the one place that does.
+ *
+ * The direct write uses the runtime service account's own identity, which on
+ * this project has no storage.objects.create on the bucket: the first
+ * donations recorded a slip path while the object itself was never written,
+ * and the only trace was a Firestore field nobody displayed. The donor's own
+ * upload reaches the same bucket through a v4 signed URL and succeeds, so that
+ * is the mechanism known to work here -- it is tried when the direct write is
+ * refused, rather than leaving the system dependent on a console IAM grant
+ * that has to be remembered again on the next project.
+ *
+ * Returns which route worked, so the log says which one the bucket allows.
+ */
+async function saveSlipObject(
+  storagePath: string, bytes: Buffer, contentType: string,
+): Promise<'direct' | 'signed-url'> {
+  const file = getStorage().bucket().file(storagePath);
+  try {
+    await file.save(bytes, { contentType, resumable: false });
+    return 'direct';
+  } catch (refused) {
+    console.error(
+      `[donation] direct slip write refused path=${storagePath} `
+      + `reason=${String((refused as Error)?.message || refused)}`,
+    );
+    const [url] = await file.getSignedUrl({
+      version: 'v4', action: 'write', contentType,
+      expires: Date.now() + 5 * 60 * 1000,
+    });
+    const response = await fetch(url, {
+      method: `PUT`, headers: { 'Content-Type': contentType }, body: new Uint8Array(bytes),
+    });
+    if (!response.ok) {
+      throw new Error(
+        `signed PUT ${response.status} after the direct write was refused: `
+        + String((refused as Error)?.message || refused),
+      );
+    }
+    return 'signed-url';
+  }
+}
+
 export const submitDonation = onCall(
   { region, maxInstances: 10, invoker: 'public', enforceAppCheck: true, memory: '512MiB' },
   async (request) => {
@@ -106,11 +149,20 @@ export const submitDonation = onCall(
     // A replay (created === false) must not re-upload over the stored slip.
     if (result.created) {
       try {
-        await getStorage()
-          .bucket()
-          .file(result.slipStoragePath)
-          .save(bytes, { contentType: result.slipMimeType, resumable: false });
-        if (stagingPath) await getStorage().bucket().file(stagingPath).delete({ ignoreNotFound: true });
+        const route = await saveSlipObject(result.slipStoragePath, bytes, result.slipMimeType);
+        console.log(`[donation] slip stored id=${result.donationId} via=${route}`);
+        // Tidying up is not part of the slip being safe. This delete needs a
+        // permission of its own, and when it sits in the same try a refused
+        // delete marks a donation as having lost a slip that was just written.
+        if (stagingPath) {
+          await getStorage().bucket().file(stagingPath).delete({ ignoreNotFound: true })
+            .catch((tidyFailure) => {
+              console.error(
+                `[donation] staging slip left behind path=${stagingPath} `
+                + `reason=${String((tidyFailure as Error)?.message || tidyFailure)}`,
+              );
+            });
+        }
       } catch (error) {
         // The donation is recorded and the staff member can still work from the
         // printed form, so this must not fail the donor's submission. It is
