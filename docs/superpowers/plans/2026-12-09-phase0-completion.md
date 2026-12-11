@@ -32,38 +32,38 @@ Interfaces: unchanged parser/service/callable contracts; notes callback Promise<
 ## Task 2: Public privacy and status release contracts (C3)
 Files new functions/src/applicationVisibility.ts and tests/application-visibility.cjs; index.ts, firestore.rules, publicDirectory callable, projection/backfill service; src/types.ts, firebaseService.ts, StatusTracker.tsx, AnnouncementsSection.tsx, ApplicantListSection.tsx, PrivacyNotice.tsx; emulator and rendered UI tests.
 Interfaces: ApplicationStatus DTO without identity/token; published directory entries with opaque publicId/name/department/year/status and stage-authorized amount/rank only; explicit year query and opaque cursor; versioned derived collection, stage checks against authoritative timeline.
-- [ ] RED public leak/status field/year/release tests, pagination and direct legacy URL emulator denials, initialQuery asynchronous lookup/stale-response tests; public rows have no made-up document score.
-- [ ] Implement centralized stage visibility and safe IDs, current-year lookup, directory/projection/backfill without private data deletion; update client types/read path and release-aware UI/privacy copy.
-- [ ] Real namedDB emulator proves all old reads denied and only released current-year status queries succeed; test phase rollback immediately denies old rows. Read-only preview before production projection rebuild.
-- [ ] Full suite/lint/builds; commit fix: enforce scholarship publication boundaries.
+- [x] RED public leak/status field/year/release tests, pagination and direct legacy URL emulator denials, initialQuery asynchronous lookup/stale-response tests; public rows have no made-up document score.
+- [x] Implement centralized stage visibility and safe IDs, current-year lookup, directory/projection/backfill without private data deletion; update client types/read path and release-aware UI/privacy copy.
+- [x] Real namedDB emulator proves all old reads denied and only released current-year status queries succeed; test phase rollback immediately denies old rows. Read-only preview before production projection rebuild.
+- [x] Full suite/lint/builds; commit fix: enforce scholarship publication boundaries.
 
 ## Task 3: Audited server-only timeline and application writes (H2)
 Files new functions/src/timeline.ts, scholarshipMutation service, index.ts/rules; timeline client/editors; tests/timeline-policy.cjs and emulator cases.
 Interfaces: saveTimelineConfig callable({config,expectedVersion?})->{config}; validate all AnnouncementItem fields and string arrays; return authoritative server update metadata. Shared transactional audit helper supplies serverTimestamp without swallowing errors.
-- [ ] RED invalid nested objects/array members, stale timelines, audit failure rollback, direct verified-admin write denial for scholarship/private/public/timeline metadata; all client errors remain visible and inputs retained.
-- [ ] Implement service/callables and awaited client/UI; remove direct setDoc scholarship/timeline mutations, preserve legitimate customized config on normalize/read. Keep donation blocks untouched.
-- [ ] GREEN real emulator and root suites; commit fix: require audited scholarship mutations.
+- [x] RED invalid nested objects/array members, stale timelines, audit failure rollback, direct verified-admin write denial for scholarship/private/public/timeline metadata; all client errors remain visible and inputs retained.
+- [x] Implement service/callables and awaited client/UI; remove direct setDoc scholarship/timeline mutations, preserve legitimate customized config on normalize/read. Keep donation blocks untouched.
+- [x] GREEN real emulator and root suites; commit fix: require audited scholarship mutations.
 
 ## Task 4: Submission identity/lifecycle and safe year clearing (H1/H3)
 Files new functions/src/applicationLifecycle.ts, index.ts, validation.ts, firestore.indexes.json, firebase.json; clear-year UI/service and submission/status tests.
 Interfaces: submit retry idempotency for same token, active-year+open required for new records, uniqueness reservation(year,studentId), server ISO timestamps+atomic serverTimestamp audit. clear preview({academicYear})->{operationId,count,confirmation}; confirm({operationId,confirmation})->durable progress, captured cohort only and actor-bound. Single deletion also audits atomically.
-- [ ] RED concurrent same-student/new-token duplicate, closed year/new submission, old-token retry after closure, legacy duplicate, audit fail, timestamp spoof, status latest/year tests; clear without preview/wrong year/actor/expired confirmation/new row after preview must reject or remain untouched; partial retries must preserve audited progress.
-- [ ] Implement transactional lifecycle and bounded batch clear protocol with server-owned preview IDs, explicit UI year/count/typed confirmation; no live clear invocation. Include required query indexes.
-- [ ] GREEN real emulator concurrency/rollback/year scoping and rendered failures; full suite/lint/builds; commit fix: guard scholarship lifecycle and scoped clears.
+- [x] RED concurrent same-student/new-token duplicate, closed year/new submission, old-token retry after closure, legacy duplicate, audit fail, timestamp spoof, status latest/year tests; clear without preview/wrong year/actor/expired confirmation/new row after preview must reject or remain untouched; partial retries must preserve audited progress.
+- [x] Implement transactional lifecycle and bounded batch clear protocol with server-owned preview IDs, explicit UI year/count/typed confirmation; no live clear invocation. Include required query indexes.
+- [x] GREEN real emulator concurrency/rollback/year scoping and rendered failures; full suite/lint/builds; commit fix: guard scholarship lifecycle and scoped clears.
 
 ## Task 5: UI, listeners, departments and private caches (C4/C5/H4)
 Files ApplicationSlipModal, App, form, offlineStorage, firebaseService, scholarshipData, relevant .cjs/React/IDB tests.
 Interfaces: canonicalDepartment and shared options; IDB read/replace/close lifecycle; private application persistence admin-only and logout-cleared; draft lifecycle preserved; application subscriptions only when route/role demands.
-- [ ] RED reopen/null-switch hooks, mixed-prefix department filters and edits, unused-tab no subscription, logout/cache ordering, IDB fallback and connection-close/failure cases, student successful submit no full applicant persistent cache; no production autofill button.
-- [ ] Implement minimal shared helpers and lifecycle repairs, preserve unsubmitted drafts and budgets, explanatory attachment feedback, remove demo action. Do not change score policy.
-- [ ] GREEN suite/lint/builds and synthetic browser smoke; commit fix: align scholarship UI and private cache lifecycle.
+- [x] RED reopen/null-switch hooks, mixed-prefix department filters and edits, unused-tab no subscription, logout/cache ordering, IDB fallback and connection-close/failure cases, student successful submit no full applicant persistent cache; no production autofill button.
+- [x] Implement minimal shared helpers and lifecycle repairs, preserve unsubmitted drafts and budgets, explanatory attachment feedback, remove demo action. Do not change score policy.
+- [x] GREEN suite/lint/builds and synthetic browser smoke; commit fix: align scholarship UI and private cache lifecycle.
 
 ## Task 6: CSV, PDFs, print, dates and truthful score labels
 Files new csv.ts/print helpers, dateUtils/pdfExport/pdfRenderer, scholarship export consumers/modals and scoring explanatory labels; tests/output-safety.cjs and browser artifacts.
 Interfaces: serializeCsv(rows:unknown[][]):string, download helper revokes URL; escaped print document with async asset readiness; distinct application/score filenames; content-aware pagination and supported color handling; Thai date parsing before native fallback.
-- [ ] RED quotes/comma/newline/unicode/all formula prefixes, URL cleanup, unsafe print title, unresolved fonts/images, file-name separation, Thai ambiguous/DD-MM/Buddhist dates, page-boundary splits; labels must describe the existing unchanged formula.
-- [ ] Implement helpers and switch all scholarship output consumers; match installed pdf.js worker/cmap; inspect synthetic Thai PDFs/print pages. Keep donation outputs untouched.
-- [ ] GREEN suites/builds and browser/render evidence; commit fix: make scholarship exports safe and readable.
+- [x] RED quotes/comma/newline/unicode/all formula prefixes, URL cleanup, unsafe print title, unresolved fonts/images, file-name separation, Thai ambiguous/DD-MM/Buddhist dates, page-boundary splits; labels must describe the existing unchanged formula.
+- [x] Implement helpers and switch all scholarship output consumers; match installed pdf.js worker/cmap; inspect synthetic Thai PDFs/print pages. Keep donation outputs untouched.
+- [x] GREEN suites/builds and browser/render evidence; commit fix: make scholarship exports safe and readable.
 
 ## Task 7: Final review and integration
 - [ ] Create whole-branch package; one independent read-only reviewer on most capable model with Review Focus; grade by user effect, single RED→GREEN fix pass; ledger all rulings/deferreds.

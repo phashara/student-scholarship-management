@@ -1,3 +1,4 @@
+import { parseDateTimestamp } from '../utils/dateUtils';
 /**
  * Firebase Firestore Service Layer for Scholarship Applications & Timeline
  */
@@ -185,7 +186,7 @@ export function subscribeApplications(
 
       // Sort by createdAt descending
       remoteApps.sort((a, b) => {
-        return new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime();
+        return parseDateTimestamp(b.createdAt) - parseDateTimestamp(a.createdAt);
       });
 
       // Only authenticated administrators cache the full applicant records.

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const {stripTypeScriptTypes}=require('node:module');
 const fields=require('../functions/lib/applicationFields.js');
-function load(file,names,globals={}){const source=stripTypeScriptTypes(fs.readFileSync(file,'utf8')).replace(/import[\s\S]*?from ['"][^'"]+['"];?/g,'').replace(/export /g,'');return vm.runInNewContext(source+'\n({'+names.join(',')+'})',{console,...fields,...require('../functions/lib/departments.js'),...globals})}
+function load(file,names,globals={}){const source=stripTypeScriptTypes(fs.readFileSync(file,'utf8')).replace(/import[\s\S]*?from ['"][^'"]+['"];?/g,'').replace(/export /g,'');return vm.runInNewContext(source+'\n({'+names.join(',')+'})',{console,parseDateTimestamp:require('../functions/lib/dateParsing.js').parseScholarshipDate,...fields,...require('../functions/lib/departments.js'),...globals})}
 function policy(){return load('src/utils/applicationUpdate.ts',['buildApplicationUpdate'])}
 const base=()=>({id:'FSS-2569-001',studentId:'12345678',academicYear:'2569',createdAt:'2026-12-01',updatedAt:'2026-12-01',status:'awarded',fullName:'Synthetic Applicant',department:'Historical department',awardedAmount:10000,finalRank:1,reviewerNotes:'original'});
 const plain=value=>JSON.parse(JSON.stringify(value));

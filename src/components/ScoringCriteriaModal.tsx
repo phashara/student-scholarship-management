@@ -115,7 +115,7 @@ export const ScoringCriteriaModal: React.FC<ScoringCriteriaModalProps> = ({
           >
             <span className="flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-[#007AFF]" />
-              <span>ตารางเกณฑ์ 7 มิติ (100 คะแนน)</span>
+              <span>ตารางเกณฑ์ 8 หมวด (100 คะแนน)</span>
             </span>
           </button>
 
@@ -419,7 +419,7 @@ export const ScoringCriteriaModal: React.FC<ScoringCriteriaModalProps> = ({
                     </span>
                   </div>
                   <p className="text-xs text-[#636366]">
-                    ชี้แจงความเดือดร้อน ความจำเป็น และแผนการนำเงินทุนไปใช้อย่างชัดเจน (สูงสุด 5 คะแนน)
+                    สูตรเดิมนับความยาวคำตอบข้อ 25 หลังตัดช่องว่าง: ไม่ระบุ 1 คะแนน, 1–30 ตัวอักษร 3 คะแนน, มากกว่า 30 ตัวอักษร 5 คะแนน ไม่ได้ประเมินคุณภาพเนื้อหาโดยอัตโนมัติ คะแนนค่าที่พักไม่รวมในคะแนนเต็ม 100
                   </p>
                 </div>
               </div>

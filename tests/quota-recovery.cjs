@@ -10,7 +10,7 @@ function setup(initial = [{ id: 'FSS-2569-existing', studentId: '12345678' }]) {
   const raw = stripTypeScriptTypes(fs.readFileSync('src/services/firebaseService.ts', 'utf8'));
   const source = raw.replace(/import[\s\S]*?from ['"][^'"]+['"];?/g, '').replace(/export /g, '');
   const api = vm.runInNewContext(source + '\n({subscribeApplications,firestoreReadErrorStatus})', {
-    db: {}, collection: () => ({}),
+    parseDateTimestamp:require('../functions/lib/dateParsing.js').parseScholarshipDate,db: {}, collection: () => ({}),
     getFunctions: () => ({}), httpsCallable: () => async () => ({ data: {} }),
     onSnapshot: (_ref, _opts, onUpdate, onError) => { update = onUpdate; fail = onError; return () => {}; },
     loadLocalApplications: () => structuredClone(cache),

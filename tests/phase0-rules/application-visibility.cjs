@@ -42,3 +42,7 @@ test('directory migration previews count without publishing and requires matchin
  const result=await service.backfill(actor,{mode:'execute',academicYear:'2569',expectedCount:1});assert.equal(result.migrated,1);assert.equal((await service.directory({stage:'awards'})).applications.length,1);
  const audits=await db.collection('audit_logs').get();assert.equal(audits.size,1);assert.equal(typeof audits.docs[0].get('timestamp').toDate,'function');assert.equal(JSON.stringify(audits.docs[0].data()).includes('Synthetic Applicant'),false);
 });
+
+test('legacy Thai updated dates select the actual latest status rather than native month/day interpretation',async()=>{
+ await setConfig('awarded');await seed('FSS-june','awarded',{updatedAt:'10/6/2569 11:46:29',awardedAmount:1500});await seed('FSS-october','awarded',{updatedAt:'6/10/2569 11:46:29',awardedAmount:0});assert.equal((await service.lookup({query:'12345678'})).awardedAmount,0);
+});

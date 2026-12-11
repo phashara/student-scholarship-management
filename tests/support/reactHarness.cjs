@@ -2,12 +2,12 @@ const fs=require('node:fs'),path=require('node:path'),Module=require('node:modul
 const React=require('react'),Renderer=require('react-test-renderer');
 global.IS_REACT_ACT_ENVIRONMENT=true;
 global.localStorage={getItem:()=>null,setItem:()=>{},removeItem:()=>{}};
-function components(service={}, {timeline=false}={}){
+function components(service={}, {timeline=false,pdf={},pdfExport={}}={}){
  const root=path.resolve('src'),cache=new Map();
  const overrides=new Map([
   [path.join(root,'services/firebaseService.ts'),{saveApplicationOnline:async()=>{},saveTimelineConfigOnline:async()=>{},...service}],
-  [path.join(root,'utils/pdfRenderer.ts'),{renderPdfPages:async()=>[]}],
-  [path.join(root,'utils/pdfExport.ts'),{downloadElementAsPdf:async()=>true,getStudentPdfFileName:()=> 'test.pdf'}],
+  [path.join(root,'utils/pdfRenderer.ts'),{renderPdfPages:async()=>[],...pdf}],
+  [path.join(root,'utils/pdfExport.ts'),{downloadElementAsPdf:async()=>true,getStudentPdfFileName:()=> 'test.pdf',...pdfExport}],
  ]);
  for(const name of ['DocumentViewerModal','DeleteApplicantModal','TimelineEditorModal','LifecyclePhaseControl']) if (!timeline || !['TimelineEditorModal','LifecyclePhaseControl'].includes(name)) overrides.set(path.join(root,'components',name+'.tsx'),{[name]:()=>null});
  function load(file){

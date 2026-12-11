@@ -46,3 +46,13 @@ Source now routes submission/deletion/clear through atomic audited services. New
 ## UI and private cache implementation —2026-12-11
 
 Fixed slip hook order/reopen lifecycle, shared department normalization and editor selection, and removed the production demo autofill. Student submission no longer persists a full applicant record. Verified admin caches are owner/session bound, logout/switch revokes immediately, asynchronous responses cannot restore a previous session, and IndexedDB operations await commit/abort and close their connections. Confirmed snapshots replace the IDB register; authorized fallback restores full data when localStorage fails. Drafts and attachment budgets remain intact. Root355/355, type check and both builds pass. Synthetic browser/native-IDB smoke passes with no console errors and no Firebase data calls. Review, output fixes and production rollout remain pending.
+
+## Export and date implementation —2026-12-11
+
+Both staff CSV exports now use one quote/formula-safe serializer with URL cleanup. Shared Bangkok day/month/Buddhist-year parsing fixes status/cache ordering and display. Application/score PDFs have distinct sanitized filenames, wait for fonts/images and complete attached PDFs, normalize modern CSS colors, and paginate the final cloned layout around text/rows/images. Print titles are escaped and asset failures remain visible. Score numbers/options are unchanged; explanations and the missing eighth summary category now match the existing formula. Root373/373, combined emulator152/152, type check and both builds pass. Browser-generated Thai fixtures were rendered and visually checked on all5 application/2 score pages with the complete2-page attachment. No live student writes occurred.
+
+## Current integration facts from user/remote
+
+Claude reports C2 updateApplication deployed and PR13 merged (af9fdb3); origin/main now additionally contains donation slip-callable PR14 and Auth diagnostics PR15. Preserve all21 deployed Functions, including11 donation handlers. Continue to deploy only explicitly named handlers. The service account was granted Firebase Authentication Admin by Claude; revalidate current Auth behavior instead of treating the old IAM denial as a persistent blocker.
+
+A read-only donor launch check found no configured fund; a single attempted fund setup through the existing admin UI returned403 and did not confirm creation. Donation setup/role-check repair stays with Claude under the original ownership. Bank details remain in the user's chat/form, not this repository. Scholarship work continues independently.

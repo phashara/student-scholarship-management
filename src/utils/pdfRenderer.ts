@@ -44,13 +44,20 @@ export interface RenderedPdfPage {
  */
 export async function renderPdfPages(
   pdfDataUrl: string,
-  maxPages = 8
+  maxPages = 8,
+  signal?: AbortSignal,
 ): Promise<RenderedPdfPage[]> {
+  let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | undefined;
+  const abort=()=>{void loadingTask?.destroy()};
+  if(signal?.aborted)return [];
+  signal?.addEventListener('abort',abort,{once:true});
   try {
     const pdfData = dataUrlToUint8Array(pdfDataUrl);
-    const loadingTask = pdfjsLib.getDocument({
+    loadingTask = pdfjsLib.getDocument({
       data: pdfData,
-      cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/cmaps/',
+      cMapUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjsLib.version}/cmaps/`,
+      standardFontDataUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjsLib.version}/standard_fonts/`,
+      wasmUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjsLib.version}/wasm/`,
       cMapPacked: true,
     });
 
@@ -59,6 +66,7 @@ export async function renderPdfPages(
     const renderedPages: RenderedPdfPage[] = [];
 
     for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
+      if(signal?.aborted)return [];
       const page = await pdfDocument.getPage(pageNum);
       // Scale 1.75 delivers ~150-200 DPI suitable for sharp A4 printing
       const viewport = page.getViewport({ scale: 1.75 });
@@ -79,6 +87,8 @@ export async function renderPdfPages(
       await page.render(renderContext).promise;
       const pageDataUrl = canvas.toDataURL('image/png', 0.92);
 
+      page.cleanup();
+      canvas.width = 0; canvas.height = 0;
       renderedPages.push({
         pageNumber: pageNum,
         dataUrl: pageDataUrl,
@@ -89,8 +99,11 @@ export async function renderPdfPages(
 
     return renderedPages;
   } catch (error) {
-    console.error('Failed to render PDF pages:', error);
+    if(!signal?.aborted)console.error('Failed to render PDF pages:', error);
     return [];
+  } finally {
+    signal?.removeEventListener('abort',abort);
+    try { await loadingTask?.destroy(); } catch (error) { console.warn('PDF resource cleanup failed:',error); }
   }
 }
 
@@ -100,38 +113,14 @@ export async function renderPdfPages(
  */
 export function printDirectPdf(pdfDataUrl?: string | null): void {
   if (!pdfDataUrl) return;
-  try {
-    // If it's a blob url or data url
-    const iframe = document.createElement('iframe');
-
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.src = pdfDataUrl;
-
-    document.body.appendChild(iframe);
-
-    iframe.onload = () => {
-      setTimeout(() => {
-        try {
-          iframe.contentWindow?.focus();
-          iframe.contentWindow?.print();
-        } catch {
-          // Fallback: open in new tab
-          window.open(pdfDataUrl, '_blank');
-        } finally {
-          setTimeout(() => {
-            if (document.body.contains(iframe)) {
-              document.body.removeChild(iframe);
-            }
-          }, 60000);
-        }
-      }, 500);
-    };
-  } catch {
-    window.open(pdfDataUrl, '_blank');
-  }
+  const iframe = document.createElement('iframe');
+  iframe.style.position='fixed';iframe.style.width='0';iframe.style.height='0';iframe.style.border='0';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cleanup=()=>{if(timer)clearTimeout(timer);iframe.remove()};
+  iframe.onload=()=>{
+    try{const view=iframe.contentWindow;if(!view)throw new Error('PDF frame unavailable');view.addEventListener('afterprint',cleanup,{once:true});view.focus();view.print()}
+    catch{cleanup();window.open(pdfDataUrl,'_blank','noopener,noreferrer')}
+  };
+  iframe.onerror=()=>{cleanup();window.open(pdfDataUrl,'_blank','noopener,noreferrer')};
+  iframe.src=pdfDataUrl;document.body.appendChild(iframe);timer=setTimeout(cleanup,60000);
 }

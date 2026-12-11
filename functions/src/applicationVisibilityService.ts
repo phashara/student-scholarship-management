@@ -1,3 +1,4 @@
+import { parseScholarshipDate } from './dateParsing.js';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { directoryEntry, directoryProjection, publicApplicationId, readPublicationConfig, isDirectoryReleased, statusProjection } from './applicationVisibility.js';
@@ -21,7 +22,7 @@ function requestedYear(value: unknown): string | undefined {
 }
 function timestamp(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string') return Date.parse(value) || 0;
+  if (typeof value === 'string') return parseScholarshipDate(value);
   if (value && typeof value === 'object' && 'toMillis' in value && typeof value.toMillis === 'function') return value.toMillis();
   return 0;
 }
