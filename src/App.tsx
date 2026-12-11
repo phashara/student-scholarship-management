@@ -260,7 +260,6 @@ export default function App() {
 
         {activeTab === 'status' && (
           <StatusTracker
-            applicationsAreCurrent={applicationsAreCurrent}
             onLookup={lookupApplicationStatus}
             initialQuery={trackingInitialQuery}
             timelineConfig={timelineConfig}

@@ -16,3 +16,7 @@ test('privacy notice describes collected health data and the approved staged pub
  const{Privacy}=components();let tree;await act(async()=>{tree=Renderer.create(React.createElement(Privacy,{isOpen:true,onClose(){}}))});
  try{const copy=text(tree.toJSON());assert.match(copy,/สุขภาพ/);assert.match(copy,/หลังประกาศรายชื่อผู้มีสิทธิ์สัมภาษณ์/);assert.match(copy,/หลังประกาศผลการจัดสรรทุน/);assert.equal(copy.includes('ข้อมูลส่วนบุคคลจะถูกเปิดเผยเฉพาะคณะกรรมการพิจารณาทุนการศึกษาเท่านั้น'),false)}finally{await act(async()=>tree.unmount())}
 });
+test('successful server no-match stays authoritative when the status route has no roster subscription',async()=>{
+ const{Status}=components();let tree;await act(async()=>{tree=Renderer.create(React.createElement(Status,{applicationsAreCurrent:false,onLookup:async()=>null,initialQuery:'FSS-SYNTHETIC-NONEXISTENT'}))});
+ try{const copy=text(tree.toJSON());assert.equal(copy.includes('ไม่พบข้อมูลใบสมัคร'),true);assert.equal(copy.includes('ข้อมูลในเครื่องอาจไม่ครบ'),false);assert.equal(copy.includes('ยังยืนยันผลการค้นหาไม่ได้'),false)}finally{await act(async()=>tree.unmount())}
+});

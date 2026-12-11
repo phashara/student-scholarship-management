@@ -20,14 +20,12 @@ import {
 import { ApplicationStatusResult, TimelineConfig } from '../types';
 
 interface StatusTrackerProps {
-  applicationsAreCurrent?: boolean;
   onLookup: (query: string, academicYear?: string) => Promise<ApplicationStatusResult | null>;
   initialQuery?: string;
   timelineConfig?: TimelineConfig;
 }
 
 export const StatusTracker: React.FC<StatusTrackerProps> = ({
-  applicationsAreCurrent = true,
   onLookup,
   initialQuery = '',
   timelineConfig,
@@ -290,12 +288,10 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <h3 className="text-lg font-bold text-[#1C1C1E] font-['Prompt',sans-serif]">
-                {applicationsAreCurrent ? 'ไม่พบข้อมูลใบสมัคร' : 'ยังยืนยันผลการค้นหาไม่ได้'}
+                ไม่พบข้อมูลใบสมัคร
               </h3>
               <p className="text-xs sm:text-sm text-[#8E8E93] max-w-md mx-auto">
-                {applicationsAreCurrent
-                  ? `ไม่พบข้อมูลที่ตรงกับคำค้นหา "${query}" โปรดตรวจสอบรหัสนิสิตหรือเลขที่ใบสมัคร หากสมัครแล้วกรุณาติดต่อ 055-961911`
-                  : 'ข้อมูลในเครื่องอาจไม่ครบ กรุณารอเชื่อมต่อฐานข้อมูลอีกครั้ง ไม่ต้องสมัครซ้ำเพียงเพราะยังไม่พบชื่อ'}
+                {`ไม่พบข้อมูลที่ตรงกับคำค้นหา "${query}" โปรดตรวจสอบรหัสนิสิตหรือเลขที่ใบสมัคร หากสมัครแล้วกรุณาติดต่อ 055-961911`}
               </p>
             </div>
           )}
