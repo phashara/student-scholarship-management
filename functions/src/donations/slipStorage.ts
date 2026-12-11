@@ -6,6 +6,7 @@ export function storageReadError(error: unknown): HttpsError {
   const code = (error as {code?: number | string})?.code;
   if (Number(code) === 404 || code === 'ENOENT') return new HttpsError('not-found', 'ไฟล์สลิปหายไปจากที่เก็บ กรุณาติดต่อผู้ดูแลระบบ');
   if ([401,403].includes(Number(code)) || code === 'PERMISSION_DENIED') return new HttpsError('permission-denied', 'ระบบไม่มีสิทธิ์อ่านไฟล์สลิป กรุณาติดต่อผู้ดูแลระบบ');
+  console.error(`[donation] storage read failed code=${String(code || 'unknown')} reason=${String((error as Error)?.message || error).slice(0,300)}`);
   return new HttpsError('unavailable', 'ยังอ่านไฟล์สลิปไม่ได้ชั่วคราว กรุณาลองใหม่');
 }
 

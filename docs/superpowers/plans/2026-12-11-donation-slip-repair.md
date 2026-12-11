@@ -31,3 +31,9 @@
 - [ ] Named Functions deploy before frontend, PR/CI merge and Pages release; test synthetic upload/load/print through the real app, retain proof and report DN0003 missing honestly.
 
 Evidence before final review: missing finalizer and four emulator regressions observed RED; six focused unit/rendered regressions GREEN; root403/403 and emulator168/168. Network-uncertain form lock regression separately RED before its fix. Function build/typecheck/frontend build pass. Original test slip unavailable by user; new clearly synthetic trial upload explicitly offered/authorized.
+
+## Final review and integration rulings
+
+One focused independent review found7important issues; all were reproduced RED and fixed GREEN. Old clients now receive a rejected pending callable with receipt details, never false success. New clients decode the pending reference. Receipt-conflicting retries reject and require staff reconciliation rather than mixing values; corrupt/duplicate pre-commit inputs unlock. Late failures use durable same-path/hash stored reconciliation. Native print frames are cancelled on identity changes. New records start pending; historical errors no longer claim current files are missing. Before PR27 merge: root410/410, combined171/171.
+
+PR27 arrived concurrently. Preserve its403 regression using the shared error classifier; replace its source-string fallback assertion with behavior asserting the pending reference, because this repair intentionally eliminates that fallback. Preserve provider diagnostic logs for unknown reads. No scholarship edits or IAM expansion.

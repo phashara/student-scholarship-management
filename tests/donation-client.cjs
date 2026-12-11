@@ -449,3 +449,10 @@ test('a donation carries its slip storage error, and the print modal shows it', 
   const modal = fs.readFileSync('src/donation/admin/DonationIntakePrintModal.tsx', 'utf8');
   assert.match(modal, /donation\.slipStorageError/, 'the print modal never shows the stored reason');
 });
+
+// The signed-URL fallback no longer exists: direct submission must surface a
+// pending reference to both old clients (rejection) and new clients (details).
+test('a failed direct slip write reports the pending reference instead of a silent fallback',()=>{
+ const {donationSlipResponse}=require('../functions/lib/donations/slipStorage.js');
+ assert.throws(()=>donationSlipResponse({donationId:'synthetic',referenceCode:'DN-2569-9999-TEST',amountThaiText:'หนึ่งบาทถ้วน'},false),e=>e.code==='unavailable'&&e.details?.donationRecorded===true&&e.details?.referenceCode==='DN-2569-9999-TEST');
+});

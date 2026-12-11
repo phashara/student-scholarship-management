@@ -245,3 +245,5 @@ test('a donation that does not exist is reported, not thrown as internal', async
 
 test('slip permission failures remain permission failures rather than missing files',async()=>{missingObject=403;await assert.rejects(()=>service.getSlipImage(donationAdmin,{donationId}),{code:'permission-denied'});});
 test('transient slip download failures are retryable and never claim the file is gone',async()=>{missingObject=503;await assert.rejects(()=>service.getSlipImage(donationAdmin,{donationId}),{code:'unavailable'});});
+
+test('a refused read says the system lacks permission, not that the file is gone',async()=>{missingObject=403;await assert.rejects(()=>service.getSlipImage(donationAdmin,{donationId}),e=>e.code==='permission-denied'&&/สิทธิ์/.test(e.message));});
