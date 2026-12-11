@@ -79,9 +79,14 @@ function assertImageContentType(value: unknown): 'image/png' | 'image/jpeg' {
   throw new HttpsError('invalid-argument', 'รองรับเฉพาะไฟล์ PNG หรือ JPEG');
 }
 
+// actor.claims is `user.customClaims`, so only roles live here. A verified
+// email is not a custom claim and never will be: verifiedStaffActor already
+// checks the token's email_verified and then the Auth record's emailVerified,
+// which is the stronger of the two. Reading it off the claims bag made this
+// guard false for every real caller.
 function requireSuperAdmin(actor: Actor): void {
   const claims = (actor.claims || {}) as Record<string, unknown>;
-  if (claims.email_verified !== true || claims.admin !== true) {
+  if (claims.admin !== true) {
     throw new HttpsError('permission-denied', 'เฉพาะผู้ดูแลระบบสูงสุดเท่านั้นที่ตั้งค่ากองทุนได้');
   }
 }
@@ -149,7 +154,8 @@ function validateFundInput(raw: unknown): Record<string, unknown> {
 function requireDonationAdmin(actor: Actor): void {
   const claims = (actor.claims || {}) as Record<string, unknown>;
   const denied = new HttpsError('permission-denied', 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงข้อมูลการบริจาค');
-  if (claims.email_verified !== true) throw denied;
+  // See requireSuperAdmin: the verified-email check belongs to the actor,
+  // not to the roles bag, and is already done there.
   if (claims.donation_admin !== true && claims.admin !== true) throw denied;
 }
 

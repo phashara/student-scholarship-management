@@ -18,10 +18,18 @@ let asked = [];
 let missingObject = false;
 
 const actor = (claims) => ({ uid: 'u-' + Object.keys(claims).join('-'), email: 'staff@nu.ac.th', claims });
-const donationAdmin = actor({ email_verified: true, donation_admin: true });
-const superAdmin = actor({ email_verified: true, admin: true });
-const scholarshipAdmin = actor({ email_verified: true, scholarship_admin: true });
-const unverified = actor({ donation_admin: true });
+const donationAdmin = actor({ donation_admin: true });
+const superAdmin = actor({ admin: true });
+const scholarshipAdmin = actor({ scholarship_admin: true });
+// There is no `unverified` actor here any more. It used to be
+// actor({ donation_admin: true }) -- which is precisely what Auth stores
+// for a real donation admin, since email_verified is a token claim and
+// never a custom one. The guards read it off the claims bag, so that
+// fixture asserted a legitimate staff member must be refused, and the
+// whole staff side returned 403 in production while this suite stayed
+// green. An unverified account is stopped by verifiedStaffActor before
+// the service sees it; tests/donation-actor.cjs covers that against a
+// live Auth record, which is where the check belongs.
 const anon = { uid: null, email: null, claims: null };
 
 // A JPEG with the structure a real one has: JFIF header, a quantisation
@@ -136,9 +144,7 @@ test('anonymous caller is denied', async () => {
   await assert.rejects(() => service.getTaxDetails(anon, { donationId, purpose: 'view' }));
 });
 
-test('an unverified email does not count as donation_admin', async () => {
-  await assert.rejects(() => service.getTaxDetails(unverified, { donationId, purpose: 'view' }));
-});
+
 
 test('a denied call writes no audit record', async () => {
   const before = (await auditFor(donationId, 'read_tax_details')).length;
@@ -175,7 +181,7 @@ test('reading twice leaves two separate records', async () => {
   await service.getTaxDetails(superAdmin, { donationId, purpose: 'view' });
   const logs = await auditFor(donationId, 'read_tax_details');
   assert.equal(logs.length, 2);
-  assert.deepEqual(logs.map((l) => l.actorUid).sort(), ['u-email_verified-admin', 'u-email_verified-donation_admin']);
+  assert.deepEqual(logs.map((l) => l.actorUid).sort(), ['u-admin', 'u-donation_admin']);
 });
 
 // The A4 form fetched the slip straight from the bucket with getBlob, which
@@ -209,7 +215,7 @@ test('reading the slip is audited, like reading the tax record', async () => {
 });
 
 test('nobody without the donation claim can read a slip', async () => {
-  for (const who of [anon, scholarshipAdmin, unverified]) {
+  for (const who of [anon, scholarshipAdmin]) {
     await assert.rejects(() => service.getSlipImage(who, { donationId }),
       (e) => e.code === 'permission-denied');
   }
