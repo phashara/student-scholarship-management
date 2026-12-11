@@ -41,3 +41,9 @@ test('single-delete audit failure leaves both the application and derived name p
 test('a failed clear page audit cannot delete captured records or advance durable progress',async()=>{
  const first=source();await db.doc('scholarship_applications/'+first.id).create(first);const preview=await service().clear(actor,{mode:'preview',academicYear:'2569'});await db.doc('audit_logs/collision').create({existing:true});const database={doc:db.doc.bind(db),collection:name=>name==='audit_logs'?{doc:()=>db.doc('audit_logs/collision')}:db.collection(name),runTransaction:db.runTransaction.bind(db)};await assert.rejects(service(database).clear(actor,{mode:'confirm',operationId:preview.operationId,confirmation:preview.confirmation}));assert.equal((await db.doc('scholarship_applications/'+first.id).get()).exists,true);assert.equal((await db.doc('application_clear_operations/'+preview.operationId).get()).get('processed'),0);
 });
+
+test('a submission reference exposed in the legacy public directory cannot retrieve private applicant data through retry',async()=>{
+ await config();const input=source({homeAddress:'PRIVATE-HOME',familyIllnessStatus:'PRIVATE-HEALTH'});await service().submit({application:input});
+ await config('awarded');for(const exposed of [input.id,input.id.replace('FSS-','APP-')]){await db.doc('public_applications/'+exposed).set({id:exposed,fullName:'Synthetic Applicant'});await assert.rejects(service().submit({application:{...input,homeAddress:'guessed'}}),{code:'failed-precondition'});await db.doc('public_applications/'+exposed).delete();}
+ assert.equal((await db.doc('scholarship_applications/'+input.id).get()).get('homeAddress'),'PRIVATE-HOME');
+});

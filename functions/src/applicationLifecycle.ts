@@ -36,8 +36,11 @@ export function createApplicationLifecycleService({db, now = Date.now}: {db: Fir
       const clean = structuredClone(payload.application); const id = clean.id as string; const ref = applications.doc(id); const alias = applications.doc(id.replace(/^FSS-/,'APP-'));
       const reservation = identities.doc(identityId(clean.academicYear as string,clean.studentId as string)); const audit = db.collection('audit_logs').doc();
       return db.runTransaction(async transaction => {
-        const snapshots = await transaction.getAll(ref,alias);
-        const existing = snapshots.find(snapshot => snapshot.exists);
+        // Legacy public IDs embedded submission tokens. Treat both historical
+        // prefixes as exposed references, not bearer credentials for private data.
+        const snapshots = await transaction.getAll(ref,alias,db.doc(`public_applications/${id}`),db.doc(`public_applications/${alias.id}`));
+        if (snapshots.slice(2).some(snapshot => snapshot.exists)) throw new HttpsError('failed-precondition','เลขใบสมัครนี้เคยอยู่ในประกาศแล้ว กรุณาใช้หน้าเช็กสถานะหรือติดต่อเจ้าหน้าที่เพื่อขอสำเนาใบสมัคร');
+        const existing = snapshots.slice(0,2).find(snapshot => snapshot.exists);
         if (existing) {
           const saved = existing.data()!;
           if (saved.submissionToken !== clean.submissionToken || saved.studentId !== clean.studentId || saved.academicYear !== clean.academicYear) throw new HttpsError('already-exists','เลขใบสมัครนี้ถูกใช้งานแล้ว กรุณาติดต่อเจ้าหน้าที่');
