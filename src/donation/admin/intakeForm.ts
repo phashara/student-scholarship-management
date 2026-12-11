@@ -59,9 +59,9 @@ const taxIdBoxes = (taxId: string): string =>
 
 /**
  * The A4 intake form staff staple to the memo they send to the finance
- * division (spec 7.12). The faculty issues no receipts; this sheet plus the
- * donor's slip is the whole handover, so it has to be complete, readable and
- * exactly one page.
+ * division (spec 7.12). The faculty issues the receipt for every donation and
+ * posts it, so this sheet plus the donor's slip is what that is written from --
+ * it has to be complete, readable and exactly one page.
  *
  * Pure and exported on its own so the layout can be asserted without a
  * browser — the one-page requirement is the kind that silently regresses.
