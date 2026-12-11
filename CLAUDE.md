@@ -27,6 +27,22 @@
 - `backfillPublicApplications` — admin-only migration
 - `syncPublicApplication` — Firestore trigger, syncs public projection
 
+### Donation Cloud Functions (functions/src/donations/index.ts)
+Callable-only; every donation collection is `allow write: if false` in rules.
+- `submitDonation` — public callable, records a transfer the donor already made
+- `createSlipUploadUrl`, `releaseSlipHash` — signed-URL slip upload + duplicate-hash release
+- `getDonationSlipImage` — reads the slip server-side (a browser cannot read a private object without a bucket CORS rule set by hand, and this path records who looked)
+- `getDonationTaxDetails` — receipt details, audited per read with a `purpose`
+- `getDonationAmendments`, `amendDonation`, `updateDonationWorkflowStatus`
+- `upsertScholarshipFund`, `createFundQrUploadUrl`, `syncPublicFundSummary`
+
+### ⚠ Deploying functions
+**Always deploy by name**: `firebase deploy --only functions:<name>,functions:<name>`.
+Bare `firebase deploy --only functions` offers to DELETE every function missing
+from the source tree you deploy from — which would remove the whole donation
+set if run from a branch that predates it. 21 functions are live; `firebase
+functions:list` is the authority on what exists.
+
 ### Auth
 - Firebase Auth + Google Sign-In
 - Verified Firebase custom claim `admin: true` authorizes the existing scholarship admin UI.
@@ -55,6 +71,7 @@
 - `npm --prefix functions run build` — build/type-check backend before tests
 - `node --test tests/*.cjs` — run baseline and role behavior tests
 - `npm run test:phase0:emulator` — real Firestore rules/transaction tests (Java 21 required)
+- `npm run test:rules` — donation rules tests; needs `PATH="/opt/homebrew/opt/openjdk/bin:$PATH"`, and its output must be redirected to a file rather than piped
 
 ## Development Roadmap
 
@@ -65,13 +82,28 @@
 4. ~~**PDPA basics** — Privacy Notice, consent checkbox, cache cleanup on logout~~ ✅
 5. ~~**App Check + reduce status API** — enforceAppCheck enabled, PII removed from status~~ ✅
 
-### Phase 2: Donation System
-1. Data model (donors, donations, funds)
-2. Cloud Functions for donation recording
-3. Donation page (PromptPay QR / bank transfer)
-4. Donation dashboard
-5. Receipt/thank-you letter (PDF)
-6. Public fund progress page
+### Phase 2A: Donation System (IN PRODUCTION 2026-12-11)
+1. ~~Data model (donors, donations, funds)~~ ✅
+2. ~~Cloud Functions for donation recording~~ ✅
+3. ~~Donation page (PromptPay QR / bank transfer)~~ ✅ at `/donate/`, entered from the scholarship site's footer
+4. ~~Donation dashboard~~ ✅ at `/donate/#admin`
+5. ~~Printable A4 intake form + donor thank-you slip~~ ✅ — no PDF service, no email at all
+6. Public fund progress page — built, not yet linked publicly
+
+**Receipt facts that drove the design.** คณะสังคมศาสตร์ issues the receipt for
+every donation and posts it, so a name, a delivery address and a phone number
+are required of **both** donor tracks. The tax-deduction track additionally
+asks entity type, the 13-digit taxpayer id and a delivery preference; a
+taxpayer id arriving on the other track is refused before any other check.
+The donor gets no email and has no later lookup — the on-screen slip is their
+only artifact, and it says so.
+
+**Verified in production:** fund setup, donation submission on both tracks,
+slip upload. **Not yet exercised by a human:** printing the A4 form with a
+slip image, viewing receipt details, and marking a donation verified. The slip
+image fetch failed for one donor and is still undiagnosed — the client now
+prints the underlying reason on screen
+(phashara/student-scholarship-management#20).
 
 ## Security Audit
 - Audit report v2 completed 2026-11-05
