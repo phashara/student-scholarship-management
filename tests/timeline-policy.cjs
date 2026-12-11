@@ -8,5 +8,5 @@ test('timeline validation rejects malformed nested step fields, unknown keys and
 test('normalizing a saved timeline preserves customized dates, descriptions and concurrency version',()=>{
  const fs=require('node:fs'),vm=require('node:vm'),{stripTypeScriptTypes}=require('node:module');
  const source=stripTypeScriptTypes(fs.readFileSync('src/data/scholarshipData.ts','utf8')).replace(/import[\s\S]*?from ['"][^'"]+['"];?/g,'').replace(/export\s*\{[^}]*\};?/g,'').replace(/export /g,'');
- const api=vm.runInNewContext(source+'\n({normalizeTimelineConfig})',{localStorage:{getItem:()=>null,setItem:()=>{}}});const original=fixture();const result=JSON.parse(JSON.stringify(api.normalizeTimelineConfig(original)));assert.deepEqual(result.steps,original.steps);assert.deepEqual(result.criticalNotice,original.criticalNotice);assert.equal(result.version,'legacy-version');
+ const api=vm.runInNewContext(source+'\n({normalizeTimelineConfig})',{...require('../functions/lib/departments.js'),localStorage:{getItem:()=>null,setItem:()=>{}}});const original=fixture();const result=JSON.parse(JSON.stringify(api.normalizeTimelineConfig(original)));assert.deepEqual(result.steps,original.steps);assert.deepEqual(result.criticalNotice,original.criticalNotice);assert.equal(result.version,'legacy-version');
 });

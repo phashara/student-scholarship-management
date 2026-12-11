@@ -15,13 +15,13 @@ function setup(initial = [{ id: 'FSS-2569-existing', studentId: '12345678' }]) {
     onSnapshot: (_ref, _opts, onUpdate, onError) => { update = onUpdate; fail = onError; return () => {}; },
     loadLocalApplications: () => structuredClone(cache),
     safeSetApplicationsLocalStorage: apps => { writes++; cache = JSON.parse(JSON.stringify(apps)); return true; },
-    saveAppsIndexedDB: async () => {},
+    replaceAppsIndexedDB: async () => {},
     handleFirestoreError: () => {}, OperationType: { GET: 'get' },
     localStorage: { setItem: (_key, value) => { writes++; cache = JSON.parse(value); } },
   });
-  api.subscribeApplications(apps => updates.push(Array.from(apps)), undefined, status => states.push(status), true);
+  const stop=api.subscribeApplications(apps => updates.push(Array.from(apps)), undefined, status => states.push(status), true);
   return {
-    api, states, updates, cache: () => cache, writes: () => writes,
+    api, states, updates, stop, cache: () => cache, writes: () => writes,
     fail: error => fail(error),
     emit: (apps, metadata = {}) => update({
       metadata: { fromCache: false, hasPendingWrites: false, ...metadata },
@@ -81,4 +81,8 @@ test('permission errors retain cached records and are not reported as quota erro
   assert.equal(x.states.at(-1), 'permission-denied');
   assert.equal(x.cache().length, 1);
   assert.equal(x.writes(), 0);
+});
+
+test('a stopped staff listener ignores late server snapshots and errors instead of restoring private data',()=>{
+ const x=setup();x.stop();x.emit([{id:'late-private'}]);x.fail({code:'permission-denied'});assert.equal(x.writes(),0);assert.equal(x.updates.length,0);assert.equal(x.states.length,0);
 });

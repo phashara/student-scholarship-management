@@ -1,3 +1,4 @@
+import { canonicalDepartment, OFFICIAL_DEPARTMENTS } from './departments.js';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { writeScholarshipAudit } from './scholarshipAudit.js';
 import { HttpsError } from 'firebase-functions/v2/https';
@@ -14,13 +15,7 @@ function plain(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 }
 const optionValues: Record<string, readonly string[]> = {
-  department: [
-  'จิตวิทยา',
-  'ประวัติศาสตร์',
-  'รัฐศาสตร์และรัฐประศาสนศาสตร์',
-  'สังคมวิทยาและมานุษยวิทยา',
-  'สถานประชาคมอาเซียนศึกษา',
-],
+  department: OFFICIAL_DEPARTMENTS,
   studyYear: [
   'ชั้นปีที่ 1',
   'ชั้นปีที่ 2',
@@ -159,7 +154,7 @@ export function parseApplicationUpdate(input: unknown, existing: Record<string, 
     } else {
       const limit = key === 'reviewerNotes' ? 5000 : requiredStrings[key] ?? optionalStringLimits[key] ?? 100;
       if (typeof value !== 'string' || value.length > limit || (Object.hasOwn(requiredStrings, key) && !value.trim())) invalid(`ข้อมูล ${key} ไม่ถูกต้อง`);
-      const option = key === 'department' ? value.replace(/^ภาควิชา/, '') : value;
+      const option = key === 'department' ? canonicalDepartment(value) : value;
       if (optionValues[key] && (value !== '' || key === 'status') && !optionValues[key].includes(option)) invalid(`ตัวเลือก ${key} ไม่ถูกต้อง`);
     }
     changes[key] = value;

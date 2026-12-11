@@ -1,3 +1,4 @@
+import { canonicalDepartment } from '../../functions/src/departments';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -204,7 +205,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
   const filteredList = useMemo(() => {
     return currentList.filter((app) => {
       if (!app) return false;
-      if (selectedDept !== 'all' && app.department !== selectedDept) return false;
+      if (selectedDept !== 'all' && canonicalDepartment(app.department) !== canonicalDepartment(selectedDept)) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const sid = String(app.studentId || '').toLowerCase();

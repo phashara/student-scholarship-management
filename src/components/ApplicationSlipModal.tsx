@@ -157,19 +157,19 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
   const [incomePages, setIncomePages] = useState<RenderedPdfPage[]>([]);
   const [isLoadingPdfPages, setIsLoadingPdfPages] = useState<boolean>(false);
 
-  if (!application) return null;
-
   const isIncomeDocImage =
-    application.incomeCertificateDoc?.fileType?.startsWith('image/') ||
-    application.incomeCertificateDoc?.dataUrl?.startsWith('data:image/');
+    application?.incomeCertificateDoc?.fileType?.startsWith('image/') ||
+    application?.incomeCertificateDoc?.dataUrl?.startsWith('data:image/');
 
   const isTranscriptDocImage =
-    application.academicTranscriptDoc?.fileType?.startsWith('image/') ||
-    application.academicTranscriptDoc?.dataUrl?.startsWith('data:image/');
+    application?.academicTranscriptDoc?.fileType?.startsWith('image/') ||
+    application?.academicTranscriptDoc?.dataUrl?.startsWith('data:image/');
 
   // Convert attached PDF documents to rendered high-res pages so they print natively with the slip
   useEffect(() => {
     let isMounted = true;
+    setTranscriptPages([]); setIncomePages([]); setPrintNotice(null); setViewingDoc(null);
+    if (!application) { setIsLoadingPdfPages(false); return; }
     async function loadPdfPages() {
       setIsLoadingPdfPages(true);
       try {
@@ -204,6 +204,8 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
     isTranscriptDocImage,
     isIncomeDocImage,
   ]);
+
+  if (!application) return null;
 
   // Direct PDF download saving directly to user's device with student name format
   const handleDownloadPdf = async () => {
@@ -768,7 +770,7 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
                   </div>
                 </div>
 
-                {application.academicTranscriptDoc?.dataUrl && (
+                {application?.academicTranscriptDoc?.dataUrl && (
                   <div className="print:hidden flex items-center gap-1.5">
                     <button
                       type="button"
@@ -897,7 +899,7 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
                   </div>
                 </div>
 
-                {application.incomeCertificateDoc?.dataUrl && (
+                {application?.incomeCertificateDoc?.dataUrl && (
                   <div className="print:hidden flex items-center gap-1.5">
                     <button
                       type="button"

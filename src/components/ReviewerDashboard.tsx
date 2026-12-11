@@ -1,3 +1,4 @@
+import { canonicalDepartment } from '../../functions/src/departments';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -545,7 +546,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     return appsWithScores
       .filter(({ app, score }) => {
         if (selectedAcademicYear !== 'all' && (app.academicYear || '2569') !== selectedAcademicYear) return false;
-        if (selectedDept !== 'all' && app.department !== selectedDept) return false;
+        if (selectedDept !== 'all' && canonicalDepartment(app.department) !== canonicalDepartment(selectedDept)) return false;
         if (selectedStatus !== 'all' && app.status !== selectedStatus) return false;
         if (selectedYear !== 'all' && app.studyYear !== selectedYear) return false;
         if (selectedPriority !== 'all' && score.priorityLevel !== selectedPriority) return false;
@@ -782,7 +783,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     return appsWithScores
       .filter(({ app, score }) => {
         if (selectedAcademicYear !== 'all' && (app.academicYear || '2569') !== selectedAcademicYear) return false;
-        if (selectedDept !== 'all' && app.department !== selectedDept) return false;
+        if (selectedDept !== 'all' && canonicalDepartment(app.department) !== canonicalDepartment(selectedDept)) return false;
         if (selectedYear !== 'all' && app.studyYear !== selectedYear) return false;
 
         // Allocation scope filter

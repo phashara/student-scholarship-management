@@ -1,3 +1,4 @@
+import { departmentLabel } from '../../functions/src/departments';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -171,7 +172,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
                       ผลการตรวจสอบสถานะ
                     </h3>
                     <p className="text-xs sm:text-sm text-[#636366] mt-0.5">
-                      ภาควิชา{matchedApp.department} ({matchedApp.studyYear})
+                      {departmentLabel(matchedApp.department)} ({matchedApp.studyYear})
                     </p>
                   </div>
                 </div>

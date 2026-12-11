@@ -24,7 +24,7 @@ import {
 } from '../data/scholarshipData';
 import {
   safeSetApplicationsLocalStorage,
-  saveAppsIndexedDB,
+  replaceAppsIndexedDB,
   deleteAppIndexedDB,
   clearAppsIndexedDB,
 } from '../utils/offlineStorage';
@@ -133,11 +133,13 @@ export function subscribeApplications(
   const collectionName = APPLICATIONS_COLLECTION;
   const appsRef = collection(db, collectionName);
 
+  let active = true;
   // Set up real-time listener with proper error callback as required by skill
   const unsubscribe = onSnapshot(
     appsRef,
     { includeMetadataChanges: true },
     (snapshot) => {
+      if (!active) return;
       if (snapshot.metadata.hasPendingWrites) return;
       if (snapshot.metadata.fromCache) {
         onStatus?.('cache');
@@ -191,7 +193,7 @@ export function subscribeApplications(
         try {
           const filtered = remoteApps.filter((a) => !DEMO_APP_IDS.has(a.id));
           safeSetApplicationsLocalStorage(filtered);
-          saveAppsIndexedDB(filtered).catch(() => {});
+          replaceAppsIndexedDB(filtered).catch(() => {});
         } catch {
           // ignore
         }
@@ -203,6 +205,7 @@ export function subscribeApplications(
       }
     },
     (error) => {
+      if (!active) return;
       handleFirestoreError(error, OperationType.GET, collectionName);
       onStatus?.(firestoreReadErrorStatus(error));
       if (onError) onError(error);
@@ -211,7 +214,7 @@ export function subscribeApplications(
     }
   );
 
-  return unsubscribe;
+  return () => { active = false; unsubscribe(); };
 }
 
 /**
@@ -257,7 +260,6 @@ export async function submitApplicationOnline(app: ScholarshipApplication): Prom
   if (!saved || saved.submissionToken !== app.submissionToken || saved.studentId !== app.studentId) {
     throw new Error('ยังยืนยันการบันทึกไม่ได้ กรุณาลองส่งอีกครั้งด้วยเลขใบสมัครเดิม');
   }
-  saveLocalApplication(saved);
   return saved;
 }
 

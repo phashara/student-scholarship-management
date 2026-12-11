@@ -31,7 +31,7 @@ import { ScoringCriteriaModal } from './components/ScoringCriteriaModal';
 import { StatusTracker } from './components/StatusTracker';
 import { TimelineSection } from './components/TimelineSection';
 import { ApplicationClosedNotice } from './components/ApplicationClosedNotice';
-import { loadApplications, loadTimelineConfig } from './data/scholarshipData';
+import { loadApplications, loadApplicationsWithFallback, loadTimelineConfig } from './data/scholarshipData';
 import {
   clearAllApplicationsOnline,
   deleteApplicationOnline,
@@ -44,7 +44,7 @@ import {
   ReadFailureStatus,
   lookupApplicationStatus,
 } from './services/firebaseService';
-import { clearAppsIndexedDB, safeSetApplicationsLocalStorage } from './utils/offlineStorage';
+import { revokePrivateCacheAccess, setPrivateCacheUser } from './utils/offlineStorage';
 import { ScholarshipApplication, TimelineConfig, PublishedApplication } from './types';
 
 export default function App() {
@@ -63,6 +63,7 @@ export default function App() {
   const [timelineError, setTimelineError] = useState<ReadFailureStatus | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const lastRefresh = useRef(0);
+  const authGenerationRef = useRef(0);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [isAdminLoginModalOpen, setIsAdminLoginModalOpen] = useState<boolean>(false);
   const needsApplications = ['announcements', 'applicants'].includes(activeTab) || (activeTab === 'admin' && isAdminLoggedIn);
@@ -72,40 +73,31 @@ export default function App() {
   const applicationsAreCurrent = applicationReadStatus === 'server';
 
   useEffect(() => {
-    let authGeneration = 0;
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      const generation = ++authGeneration;
-      // Revoke the previous view immediately while the new user's claims load.
-      setIsAdminLoggedIn(false);
-      setApplications([]);
-      if (!user || !user.emailVerified) {
-        setIsAdminLoggedIn(false);
-        safeSetApplicationsLocalStorage([]);
-        clearAppsIndexedDB().catch(() => {});
-        setApplications([]);
-        return;
-      }
+      const generation = ++authGenerationRef.current;
+      revokePrivateCacheAccess();
+      setIsAdminLoggedIn(false); setApplications([]); setSelectedApplication(null);
+      if (!user || !user.emailVerified) { await setPrivateCacheUser(null); return; }
       try {
         const tokenResult = await user.getIdTokenResult();
-        if (generation !== authGeneration) return;
-        const isAuthorized = tokenResult.claims.admin === true;
-        setIsAdminLoggedIn(isAuthorized);
-        if (isAuthorized) {
-          setApplications(loadApplications());
-        } else {
-          safeSetApplicationsLocalStorage([]);
-          clearAppsIndexedDB().catch(() => {});
-          setApplications([]);
-        }
+        if (generation !== authGenerationRef.current) return;
+        if (tokenResult.claims.admin !== true) { await setPrivateCacheUser(null); return; }
+        await setPrivateCacheUser(user.uid);
+        if (generation !== authGenerationRef.current) return;
+        const cached = await loadApplicationsWithFallback();
+        if (generation !== authGenerationRef.current) return;
+        setApplications(cached); setIsAdminLoggedIn(true);
       } catch {
-        if (generation !== authGeneration) return;
-        setIsAdminLoggedIn(false);
-        setApplications([]);
+        if (generation !== authGenerationRef.current) return;
+        await setPrivateCacheUser(null);
+        if (generation !== authGenerationRef.current) return;
+        setIsAdminLoggedIn(false); setApplications([]); setSelectedApplication(null);
       }
     });
     setTimelineConfig(loadTimelineConfig());
     return () => {
-      ++authGeneration;
+      ++authGenerationRef.current;
+      revokePrivateCacheAccess();
       unsubscribeAuth();
     };
   }, []);
@@ -179,14 +171,12 @@ export default function App() {
   };
 
   const handleAdminLogout = async () => {
-    await signOut(auth);
-    setIsAdminLoggedIn(false);
-    safeSetApplicationsLocalStorage([]);
-    clearAppsIndexedDB().catch(() => {});
-    setApplications([]);
-    if (activeTab === 'admin') {
-      setActiveTab('form');
-    }
+    ++authGenerationRef.current;
+    revokePrivateCacheAccess();
+    setIsAdminLoggedIn(false); setApplications([]); setSelectedApplication(null);
+    const clearing = setPrivateCacheUser(null);
+    try { await signOut(auth); } finally { await clearing; }
+    if (activeTab === 'admin') setActiveTab('form');
   };
 
   return (

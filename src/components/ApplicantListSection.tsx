@@ -1,3 +1,4 @@
+import { canonicalDepartment, OFFICIAL_DEPARTMENTS } from '../../functions/src/departments';
 import React, { useMemo, useState } from 'react';
 import {
   Users,
@@ -48,14 +49,7 @@ export const ApplicantListSection: React.FC<ApplicantListSectionProps> = ({
     return [...new Map(rows.map(row => [row.id, row])).values()];
   }, [applications, isAdminLoggedIn, timelineConfig?.academicYear, timelineConfig?.systemPhase]);
 
-  const departments = [
-    'ทั้งหมด',
-    'ภาควิชาจิตวิทยา',
-    'ภาควิชาประวัติศาสตร์',
-    'ภาควิชารัฐศาสตร์และรัฐประศาสนศาสตร์',
-    'ภาควิชาสังคมวิทยาและมานุษยวิทยา',
-    'สถานประชาคมอาเซียนศึกษา',
-  ];
+  const departments = ['ทั้งหมด', ...OFFICIAL_DEPARTMENTS];
 
   const studyYears = [
     'ทั้งหมด',
@@ -86,7 +80,7 @@ export const ApplicantListSection: React.FC<ApplicantListSectionProps> = ({
       const matchDept =
         selectedDept === 'all' ||
         selectedDept === 'ทั้งหมด' ||
-        app.department === selectedDept;
+        canonicalDepartment(app.department) === canonicalDepartment(selectedDept);
 
       return matchSearch && matchYear && matchDept;
     });

@@ -14,94 +14,95 @@ const DB_VERSION = 1;
 const STORE_APPLICATIONS = 'applications';
 const STORE_DRAFTS = 'drafts';
 
-// Open IndexedDB connection
-function openDB(): Promise<IDBDatabase | null> {
-  if (typeof window === 'undefined' || !window.indexedDB) {
-    return Promise.resolve(null);
-  }
+const CACHE_OWNER_KEY = 'nu_socsci_scholarship_cache_owner';
+let cacheUser: string | null = null;
+let cacheGeneration = 0;
+let idbQueue: Promise<unknown> = Promise.resolve();
 
-  return new Promise((resolve) => {
+export function revokePrivateCacheAccess(): void { cacheUser = null; cacheGeneration++; }
+export function privateCacheGeneration(): number { return cacheGeneration; }
+export function isPrivateCacheAuthorized(): boolean { return cacheUser !== null; }
+export function canReadPrivateLocalCache(): boolean {
+  try { return cacheUser !== null && localStorage.getItem(CACHE_OWNER_KEY) === cacheUser; }
+  catch { return false; }
+}
+function openDB(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !window.indexedDB) return Promise.resolve(null);
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = (db: IDBDatabase | null) => {
+      if (settled) { db?.close(); return; }
+      settled = true; resolve(db);
+    };
     try {
       const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-
-      request.onupgradeneeded = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
-        if (!db.objectStoreNames.contains(STORE_APPLICATIONS)) {
-          db.createObjectStore(STORE_APPLICATIONS, { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains(STORE_DRAFTS)) {
-          db.createObjectStore(STORE_DRAFTS, { keyPath: 'id' });
-        }
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        for (const store of [STORE_APPLICATIONS, STORE_DRAFTS]) if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, {keyPath:'id'});
       };
-
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
+      request.onsuccess = () => { request.result.onversionchange = () => request.result.close(); finish(request.result); };
+      request.onerror = () => finish(null);
+      request.onblocked = () => finish(null);
+    } catch { finish(null); }
   });
 }
-
-/**
- * Save an application to IndexedDB (asynchronous full backup)
- */
+function useApplicationStore<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T> | void, requireAccess = true): Promise<T | undefined> {
+  const generation = cacheGeneration;
+  const current = () => !requireAccess || (cacheUser !== null && cacheGeneration === generation);
+  const run = async (): Promise<T | undefined> => {
+    if (!current()) return;
+    const db = await openDB();
+    if (!db) return;
+    try {
+      if (!current()) return;
+      const result = await new Promise<T | undefined>((resolve,reject) => {
+        const tx = db.transaction(STORE_APPLICATIONS, mode);
+        let result: T | undefined;
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+        tx.onerror = () => {}; // onabort owns completion after an error.
+        try {
+          const request = action(tx.objectStore(STORE_APPLICATIONS));
+          if (request) request.onsuccess = () => { result = request.result; };
+        } catch (error) { try { tx.abort(); } catch { reject(error); } }
+      });
+      return current() ? result : undefined;
+    } catch { return; }
+    finally { db.close(); }
+  };
+  const work = idbQueue.then(run,run);
+  idbQueue = work.then(()=>{},()=>{});
+  return work;
+}
+export async function setPrivateCacheUser(uid: string | null): Promise<void> {
+  revokePrivateCacheAccess(); const generation = cacheGeneration;
+  let owner: string | null = null;
+  try { owner = localStorage.getItem(CACHE_OWNER_KEY); } catch { /* IDB still works for this verified session. */ }
+  if (uid === null || owner !== uid) {
+    try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(CACHE_OWNER_KEY); } catch { /* Reads fail closed without a matching owner. */ }
+    await useApplicationStore('readwrite', store => { store.clear(); }, false);
+  } else await idbQueue;
+  if (cacheGeneration !== generation || uid === null) return;
+  cacheUser = uid;
+  try { localStorage.setItem(CACHE_OWNER_KEY, uid); } catch { /* Quota fallback uses IDB. */ }
+}
 export async function saveAppIndexedDB(app: ScholarshipApplication): Promise<void> {
-  try {
-    const db = await openDB();
-    if (!db) return;
-    const tx = db.transaction(STORE_APPLICATIONS, 'readwrite');
-    const store = tx.objectStore(STORE_APPLICATIONS);
-    store.put(app);
-  } catch {
-    // IndexedDB failure shouldn't block the app
-  }
+  await useApplicationStore('readwrite', store => { store.put(app); });
 }
-
-/**
- * Save multiple applications to IndexedDB
- */
 export async function saveAppsIndexedDB(apps: ScholarshipApplication[]): Promise<void> {
-  try {
-    const db = await openDB();
-    if (!db) return;
-    const tx = db.transaction(STORE_APPLICATIONS, 'readwrite');
-    const store = tx.objectStore(STORE_APPLICATIONS);
-    for (const app of apps) {
-      store.put(app);
-    }
-  } catch {
-    // ignore
-  }
+  await useApplicationStore('readwrite', store => { for (const app of apps) store.put(app); });
 }
-
-/**
- * Delete an application from IndexedDB
- */
+export async function replaceAppsIndexedDB(apps: ScholarshipApplication[]): Promise<void> {
+  await useApplicationStore('readwrite', store => { store.clear(); for (const app of apps) store.put(app); });
+}
+export async function loadAppsIndexedDB(): Promise<ScholarshipApplication[]> {
+  return await useApplicationStore<ScholarshipApplication[]>('readonly', store => store.getAll()) ?? [];
+}
 export async function deleteAppIndexedDB(id: string): Promise<void> {
-  try {
-    const db = await openDB();
-    if (!db) return;
-    const tx = db.transaction(STORE_APPLICATIONS, 'readwrite');
-    const store = tx.objectStore(STORE_APPLICATIONS);
-    store.delete(id);
-  } catch {
-    // ignore
-  }
+  await useApplicationStore('readwrite', store => { store.delete(id); store.delete(id.replace(/^FSS-/, 'APP-')); });
 }
-
-/**
- * Clear all applications from IndexedDB
- */
 export async function clearAppsIndexedDB(): Promise<void> {
-  try {
-    const db = await openDB();
-    if (!db) return;
-    const tx = db.transaction(STORE_APPLICATIONS, 'readwrite');
-    const store = tx.objectStore(STORE_APPLICATIONS);
-    store.clear();
-  } catch {
-    // ignore
-  }
+  await useApplicationStore('readwrite', store => { store.clear(); }, false);
 }
 
 /**
@@ -172,7 +173,8 @@ export function stripLargeDraftAttachments(
  * Safely store applications in LocalStorage with automatic quota fallback
  */
 export function safeSetApplicationsLocalStorage(apps: ScholarshipApplication[]): boolean {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined' || !cacheUser) return false;
+  try { localStorage.setItem(CACHE_OWNER_KEY, cacheUser); } catch { return false; }
 
   // Level 1: Try storing directly
   try {

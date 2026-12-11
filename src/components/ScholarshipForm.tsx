@@ -1,3 +1,4 @@
+import { canonicalDepartment } from '../../functions/src/departments';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -38,7 +39,6 @@ import {
   Scale,
   Send,
   ShieldAlert,
-  Sparkles,
   Star,
   Trash2,
   Upload,
@@ -210,80 +210,6 @@ export const ScholarshipForm: React.FC<ScholarshipFormProps> = ({
   const handleAttachmentChange = (field: 'studentPhotoDoc' | 'academicTranscriptDoc' | 'incomeCertificateDoc', doc: ScholarshipApplication[typeof field]) => {
     if (doc) validateAttachments({ ...formDataRef.current, [field]: doc });
     handleInputChange(field, doc);
-  };
-
-  const handleAutoFillDemo = () => {
-    const demoData: Partial<ScholarshipApplication> = {
-      academicYear: '2569',
-      agreedToTerms: true,
-
-      // Module 1
-      fullName: 'นายณภัทร วัฒนโกศล',
-      studentId: '66014529',
-      department: 'รัฐศาสตร์และรัฐประศาสนศาสตร์',
-      studyYear: 'ชั้นปีที่ 2',
-      phone: '0891234567',
-      homeAddress: '45/2 หมู่ 3 ต.สมอแข อ.เมือง จ.พิษณุโลก 65000',
-      gpaxRange: '3.00 - 3.49',
-
-      // Module 2
-      fatherName: 'นายประสิทธิ์ วัฒนโกศล',
-      fatherStatus: 'ยังมีชีวิต',
-      fatherAge: '54',
-      fatherOccupation: 'รับจ้าง',
-      fatherOccupationDetail: 'รับจ้างก่อสร้างรายวัน รายได้ขึ้นอยู่กับสภาพอากาศ',
-
-      motherName: 'นางรัตนา วัฒนโกศล',
-      motherStatus: 'ยังมีชีวิต',
-      motherAge: '51',
-      motherOccupation: 'ค้าขาย',
-      motherOccupationDetail: 'ช่วยขายอาหารตามสั่ง รายได้ไม่แน่นอน',
-
-      guardianName: 'นายประสิทธิ์ วัฒนโกศล',
-      guardianStatus: 'ยังมีชีวิต',
-      guardianAge: '54',
-      guardianOccupation: 'รับจ้าง',
-      guardianOccupationDetail: 'หัวหน้าครอบครัว',
-      guardianRelation: 'บิดา',
-
-      parentsMaritalStatus: 'อยู่ด้วยกันกับบิดามารดาในครัวเรือนเดียวกัน',
-      familyLivingCondition: 'บ้านพักไม้ชั้นเดียวสภาพทรุดโทรม อาศัยอยู่รวมกัน 5 คน',
-      familyIllnessStatus: 'โรครุนแรงแต่สามารถทำงานได้',
-      siblingsStudyingCount: '2 คน',
-
-      // Module 3
-      familyYearlyIncome: '90,000 - 119,999',
-
-      // Module 4
-      monthlyAllowance: '3,000-3,999',
-      studentLoanStatus: 'กู้ค่าเทอมและค่าครองชีพ',
-      pastScholarshipHistory: 'ไม่เคยได้รับทุน',
-      pastScholarshipName: '',
-      pastScholarshipAmount: '',
-
-      // Module 5
-      accommodationType: 'หอพักมหาวิทยาลัย',
-
-      // Module 6
-      partTimeWorkHistory: 'ทำอยู่',
-
-      // Module 7
-      studentActivityParticipation: 'เคยทำ',
-      volunteerWorkParticipation: 'เคยทำ',
-
-      // Module 8
-      selfPrideOrTalent:
-        'เป็นผู้ช่วยกิจกรรมงานวิชาการของภาควิชา และมีความตั้งใจศึกษาหาความรู้ด้านการบริหารงานภาครัฐ มีความซื่อสัตย์ มีวินัย และพร้อมช่วยเหลือส่วนรวม',
-      reasonForApplying:
-        'เนื่องจากครอบครัวมีภาระหนี้สินจากการกู้ยืมเพื่อการศึกษาและการประกอบอาชีพ บิดาและมารดามีรายได้ไม่แน่นอน บางเดือนไม่เพียงพอต่อค่าใช้จ่ายในครัวเรือน นิสิตมีน้องกำลังศึกษาอีก 2 คน จึงอยากขอรับทุนการศึกษานี้เพื่อแบ่งเบาภาระครอบครัวและนำไปใช้ในการเรียนให้สำเร็จการศึกษา',
-      scholarshipFundUsagePlan:
-        'จะนำเงินทุนการศึกษาไปชำระค่าธรรมเนียมหอพักในมหาวิทยาลัย ค่าอุปกรณ์และเอกสารประกอบการเรียน และสำรองไว้เป็นค่าครองชีพรายเดือน โดยไม่รบกวนเงินจากทางบ้าน',
-    };
-
-    setFormData((prev) => ({ ...prev, ...demoData }));
-    saveDraft({ ...formData, ...demoData });
-    setDraftSavedAlert(true);
-    setTimeout(() => setDraftSavedAlert(false), 3000);
   };
 
   const copyFatherToGuardian = () => {
@@ -500,16 +426,7 @@ export const ScholarshipForm: React.FC<ScholarshipFormProps> = ({
               </span>
             )}
 
-            <button
-              type="button"
-              onClick={handleAutoFillDemo}
-              disabled={isSubmitting || processingFiles > 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-[#007AFF] hover:bg-[#0066d6] text-white transition-all active:scale-95 cursor-pointer shadow-md shadow-[#007AFF]/25"
-              title="เติมข้อมูลจำลองอัตโนมัติเพื่อทดสอบทุกโมดูลทันที"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>กรอกข้อมูลตัวอย่าง (Demo Auto-Fill)</span>
-            </button>
+
           </div>
         </div>
 
@@ -751,7 +668,7 @@ export const ScholarshipForm: React.FC<ScholarshipFormProps> = ({
                   3. ภาควิชา <span className="text-[#d93025]">*</span>
                 </label>
                 <select
-                  value={formData.department}
+                  value={canonicalDepartment(formData.department)}
                   onChange={(e) => handleInputChange('department', e.target.value)}
                   className={`w-full py-2.5 px-3 rounded-[12px] border text-sm outline-none transition-all bg-white cursor-pointer ${
                     errors.department ? 'border-[#d93025] bg-[#d93025]/5' : 'border-[#dadce0] focus:border-[#007AFF]'

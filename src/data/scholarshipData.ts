@@ -1,3 +1,4 @@
+import { OFFICIAL_DEPARTMENTS } from '../../functions/src/departments';
 import { AnnouncementItem, ScholarshipApplication, ScoreBreakdown, TimelineConfig } from '../types';
 import {
   STORAGE_KEY,
@@ -6,6 +7,10 @@ import {
   safeSetDraftLocalStorage,
   saveAppIndexedDB,
   clearAppsIndexedDB,
+  loadAppsIndexedDB,
+  canReadPrivateLocalCache,
+  isPrivateCacheAuthorized,
+  privateCacheGeneration,
 } from '../utils/offlineStorage';
 
 export { STORAGE_KEY, DRAFT_STORAGE_KEY };
@@ -13,13 +18,7 @@ export { STORAGE_KEY, DRAFT_STORAGE_KEY };
 export const ACADEMIC_YEAR = '2569';
 
 // ภาควิชา คณะสังคมศาสตร์ ประจำปีการศึกษา 2569
-export const OFFICIAL_DEPARTMENTS_2569 = [
-  'จิตวิทยา',
-  'ประวัติศาสตร์',
-  'รัฐศาสตร์และรัฐประศาสนศาสตร์',
-  'สังคมวิทยาและมานุษยวิทยา',
-  'สถานประชาคมอาเซียนศึกษา',
-];
+export const OFFICIAL_DEPARTMENTS_2569 = OFFICIAL_DEPARTMENTS;
 
 export const STUDY_YEAR_OPTIONS = [
   'ชั้นปีที่ 1',
@@ -684,6 +683,7 @@ export function resetTimelineConfig(): TimelineConfig {
 export const INITIAL_APPLICATIONS_2569: ScholarshipApplication[] = [];
 
 export function loadApplications(): ScholarshipApplication[] {
+  if (!canReadPrivateLocalCache()) return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
@@ -709,6 +709,21 @@ export function loadApplications(): ScholarshipApplication[] {
   }
 }
 
+export async function loadApplicationsWithFallback(): Promise<ScholarshipApplication[]> {
+  if (!isPrivateCacheAuthorized()) return [];
+  const generation = privateCacheGeneration();
+  const local = loadApplications();
+  let hasLocal = false;
+  try { const raw = canReadPrivateLocalCache() && localStorage.getItem(STORAGE_KEY); hasLocal = !!raw && Array.isArray(JSON.parse(raw)); } catch { /* use IDB */ }
+  const backup = await loadAppsIndexedDB();
+  if (!isPrivateCacheAuthorized() || generation !== privateCacheGeneration()) return [];
+  if (!hasLocal) return backup;
+  // Restore full attachments only for identities still present in the current
+  // local register; an older IDB backup must not resurrect deleted records.
+  const complete = new Map(backup.map(app=>[app.id.replace(/^APP-/, 'FSS-'),app]));
+  return local.map(app=>{const full=complete.get(app.id.replace(/^APP-/, 'FSS-'));return full && Date.parse(full.updatedAt) >= Date.parse(app.updatedAt) ? {...full,id:app.id} : app;});
+}
+
 export function clearAllApplications(): void {
   try {
     safeSetApplicationsLocalStorage([]);
@@ -719,6 +734,7 @@ export function clearAllApplications(): void {
 }
 
 export function saveApplication(app: ScholarshipApplication, options: { serverConfirmed?: boolean } = {}): void {
+  if (!isPrivateCacheAuthorized()) return;
   try {
     const apps = loadApplications();
     const existingIndex = apps.findIndex(
