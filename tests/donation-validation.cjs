@@ -35,6 +35,14 @@ const base = () => ({
   transferTime: '14:30',
   submissionToken: '11111111-2222-3333-4444-555555555555',
   pdpaConsent: true,
+  // The faculty issues a receipt for every donation and has to post it, so
+  // these three are asked of both tracks. Only the taxpayer id and the
+  // entity type belong to the deduction.
+  taxDetails: {
+    taxReceiptName: 'สมชาย ใจดี',
+    receiptDeliveryAddress: '99/9 ถนนพิษณุโลก ตำบลในเมือง อำเภอเมือง จังหวัดพิษณุโลก 65000',
+    phone: '0800000000',
+  },
 });
 
 // A valid track 1 submission: receipt wanted, so tax details and a phone are required.
@@ -83,12 +91,32 @@ test('amount rejects zero, negative, NaN, Infinity, >2dp, and absurd values', ()
 
 // 2-track rules
 test('track 2 carrying taxId is rejected', () => {
+  const b = base();
   assert.throws(() => v.validateDonationSubmission(
-    { ...base(), taxDetails: { taxId: '1234567890121' } }), /ไม่ประสงค์|ลดหย่อน/);
+    { ...b, taxDetails: { ...b.taxDetails, taxId: '1234567890121' } }), /ไม่ประสงค์|ลดหย่อน/);
+  // and refused even when the rest of the payload is incomplete
+  assert.throws(() => v.validateDonationSubmission(
+    { ...b, taxDetails: { taxId: '1234567890121' } }), /ไม่ประสงค์|ลดหย่อน/);
 });
-test('track 2 carrying receiptDeliveryAddress is rejected', () => {
+test('track 2 must give a delivery address, because the receipt is posted to it', () => {
+  const b = base();
   assert.throws(() => v.validateDonationSubmission(
-    { ...base(), taxDetails: { receiptDeliveryAddress: 'x' } }));
+    { ...b, taxDetails: { ...b.taxDetails, receiptDeliveryAddress: undefined } }),
+    /ที่อยู่/);
+});
+test('track 2 must give a name for the receipt and a phone number', () => {
+  const b = base();
+  assert.throws(() => v.validateDonationSubmission(
+    { ...b, taxDetails: { ...b.taxDetails, taxReceiptName: undefined } }), /ชื่อ/);
+  assert.throws(() => v.validateDonationSubmission(
+    { ...b, taxDetails: { ...b.taxDetails, phone: undefined } }), /โทรศัพท์/);
+});
+test('track 2 keeps the address it gave, and stores no taxpayer id', () => {
+  const out = v.validateDonationSubmission(base());
+  assert.match(out.taxDetails.receiptDeliveryAddress, /99\/9/);
+  assert.equal(out.taxDetails.phone, '0800000000');
+  assert.equal(out.taxDetails.taxId, undefined, 'a donor who declined the deduction has a taxpayer id stored');
+  assert.equal(out.taxDetails.entityType, undefined);
 });
 test('track 1 without taxDetails is rejected', () => {
   assert.throws(() => v.validateDonationSubmission({ ...track1(), taxDetails: undefined }));
@@ -110,7 +138,7 @@ test('a valid track 1 submission passes and keeps its tax details', () => {
 test('track 2 without donorEmail passes', () => {
   const out = v.validateDonationSubmission({ ...base(), donorEmail: undefined });
   assert.equal(out.taxTrack, 'no_tax_deduction');
-  assert.equal(out.taxDetails, undefined);
+  assert.ok(out.taxDetails, 'the receipt details were dropped');
 });
 test('unknown fields are dropped, not passed through', () => {
   const out = v.validateDonationSubmission(

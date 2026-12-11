@@ -130,3 +130,16 @@ test('the printed slip is A4 portrait and uses no oklch colour', () => {
   assert.ok(html.includes('size: A4 portrait'));
   assert.equal(html.includes('oklch'), false);
 });
+
+// The slip told the donor the university's finance division issues the
+// receipt. The faculty issues it, and posts it to the address the donor just
+// typed -- so the slip says who sends it and how it arrives. The donor gets
+// no email and cannot look this up later, so if the slip does not say it,
+// nothing does.
+test('the thank-you slip says who issues the receipt and that it is posted', () => {
+  const html = slip.buildThankYouSlipHtml(slipData());
+  assert.ok(!html.includes('ออกโดยกองคลัง'), 'the slip still credits the finance division');
+  assert.match(html, /จัดส่ง|ไปรษณีย์/, 'the slip does not say the receipt is posted');
+  // and the warning that nothing is emailed must survive
+  assert.ok(html.includes('ไม่ได้ส่งอีเมล'));
+});

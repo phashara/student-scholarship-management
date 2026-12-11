@@ -81,7 +81,13 @@ export function buildIntakeFormHtml(data: IntakeFormData): string {
         ${cell('โทรศัพท์ (ใบเสร็จ)', data.phone)}
         <tr><th>ช่องทางรับเอกสาร</th><td>${escapeHtml(DELIVERY_LABELS[String(data.deliveryPreference)] || '—')}</td></tr>
       </table>`
-    : `<p class="note">ผู้บริจาค<strong>ไม่ประสงค์ขอลดหย่อนภาษี</strong> จึงไม่ต้องออกเอกสารให้</p>`;
+    : `<p class="note">ผู้บริจาค<strong>ไม่ประสงค์ขอลดหย่อนภาษี</strong>
+        — ออกใบเสร็จรับเงินตามปกติและจัดส่งตามที่อยู่ด้านล่าง</p>
+      <table class="kv">
+        ${cell('ชื่อบนใบเสร็จ', data.taxReceiptName)}
+        ${cell('ที่อยู่จัดส่งใบเสร็จ', data.receiptDeliveryAddress, ADDRESS_MAX)}
+        ${cell('โทรศัพท์ (ใบเสร็จ)', data.phone)}
+      </table>`;
 
   const slipBlock = data.slipDataUrl
     ? `<img class="slip" src="${escapeHtml(data.slipDataUrl)}" alt="สลิปการโอนเงิน" />`
