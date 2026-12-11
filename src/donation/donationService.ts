@@ -116,7 +116,15 @@ export async function submitDonation(
     });
     if (!response.ok) throw new Error(`upload failed with ${response.status}`);
     slip = { stagingPath: data.stagingPath };
-  } catch {
+  } catch (uploadFailure) {
+    // Falling back is right -- the donor must not lose a donation because the
+    // upload route is unavailable -- but doing it in silence is not. This
+    // fallback ran on every donation for an afternoon while the signed upload
+    // was being refused for a missing permission, and nothing anywhere said so.
+    console.warn(
+      '[donation] slip upload refused, sending the bytes inline instead',
+      uploadFailure,
+    );
     slip = { bytesBase64: await blobToBase64(blob) };
   }
 

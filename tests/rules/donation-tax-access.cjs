@@ -16,6 +16,7 @@ const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
 let app, db, service;
 let asked = [];
 let missingObject = false;
+let refusedWithCode = 0;
 
 const actor = (claims) => ({ uid: 'u-' + Object.keys(claims).join('-'), email: 'staff@nu.ac.th', claims });
 const donationAdmin = actor({ donation_admin: true });
@@ -98,7 +99,16 @@ before(() => {
         asked.push(path);
         return {
           download: async () => {
-            if (missingObject) throw new Error('No such object');
+            if (refusedWithCode) {
+              const refusal = new Error('does not have storage.objects.get access');
+              refusal.code = refusedWithCode;
+              throw refusal;
+            }
+            if (missingObject) {
+              const absent = new Error('No such object');
+              absent.code = 404;
+              throw absent;
+            }
             return [Buffer.from('slip-bytes')];
           },
           getMetadata: async () => [{ contentType: 'image/jpeg' }],
@@ -115,6 +125,7 @@ beforeEach(async () => {
     { method: 'DELETE' });
   assert.equal(res.ok, true, await res.text());
   missingObject = false;
+  refusedWithCode = 0;
   asked = [];
   donationId = (await service.submit(anon, payload('tax_deduction', randomUUID(), 0x20))).donationId;
   track2Id = (await service.submit(anon, payload('no_tax_deduction', randomUUID(), 0x41))).donationId;
@@ -217,6 +228,16 @@ test('an object missing from the bucket is reported, not a blank box', async () 
   missingObject = true;
   await assert.rejects(() => service.getSlipImage(donationAdmin, { donationId }),
     (e) => e.code === 'not-found' && /สลิปหายไป/.test(e.message));
+});
+
+// Every download failure was reported as not-found, so a permission problem
+// read as "the file is gone" -- which is what sent a whole afternoon looking
+// for a deleted object that had never been written. The operator has to be
+// able to tell a missing file from a refused one.
+test('a refused read says the system lacks permission, not that the file is gone', async () => {
+  refusedWithCode = 403;
+  await assert.rejects(() => service.getSlipImage(donationAdmin, { donationId }),
+    (e) => e.code === 'permission-denied' && /สิทธิ์/.test(e.message));
 });
 
 test('reading the slip is audited, like reading the tax record', async () => {
