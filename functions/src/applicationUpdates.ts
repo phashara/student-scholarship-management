@@ -1,4 +1,7 @@
+import { preparePublicationWrite } from './applicationVisibilityService.js';
+import { canonicalDepartment, OFFICIAL_DEPARTMENTS } from './departments.js';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { writeScholarshipAudit } from './scholarshipAudit.js';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { isDeepStrictEqual } from 'node:util';
 import { EDITABLE_APPLICATION_FIELDS, CLEARABLE_APPLICATION_FIELDS } from './applicationFields.js';
@@ -13,13 +16,7 @@ function plain(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 }
 const optionValues: Record<string, readonly string[]> = {
-  department: [
-  'จิตวิทยา',
-  'ประวัติศาสตร์',
-  'รัฐศาสตร์และรัฐประศาสนศาสตร์',
-  'สังคมวิทยาและมานุษยวิทยา',
-  'สถานประชาคมอาเซียนศึกษา',
-],
+  department: OFFICIAL_DEPARTMENTS,
   studyYear: [
   'ชั้นปีที่ 1',
   'ชั้นปีที่ 2',
@@ -158,7 +155,7 @@ export function parseApplicationUpdate(input: unknown, existing: Record<string, 
     } else {
       const limit = key === 'reviewerNotes' ? 5000 : requiredStrings[key] ?? optionalStringLimits[key] ?? 100;
       if (typeof value !== 'string' || value.length > limit || (Object.hasOwn(requiredStrings, key) && !value.trim())) invalid(`ข้อมูล ${key} ไม่ถูกต้อง`);
-      const option = key === 'department' ? value.replace(/^ภาควิชา/, '') : value;
+      const option = key === 'department' ? canonicalDepartment(value) : value;
       if (optionValues[key] && (value !== '' || key === 'status') && !optionValues[key].includes(option)) invalid(`ตัวเลือก ${key} ไม่ถูกต้อง`);
     }
     changes[key] = value;
@@ -201,8 +198,10 @@ export function createApplicationUpdateService({ db, now }: { db: Firestore; now
         const application: Record<string, unknown> = { ...existing, ...parsed.changes, updatedAt };
         for (const key of parsed.clearFields) { write[key] = FieldValue.delete(); delete application[key]; }
         validatePayloadSize(application, existing);
+        const publish = await preparePublicationWrite(db, transaction, ref.id, application);
         transaction.update(ref, write);
-        transaction.create(audit, { action: 'update_application', actor: actor.email, actorUid: actor.uid, target: ref.id, details: { updatedFields: Object.keys(parsed.changes), clearedFields: parsed.clearFields }, timestamp: FieldValue.serverTimestamp() });
+        publish();
+        writeScholarshipAudit(transaction, audit, actor, { action: 'update_application', target: ref.id, details: { updatedFields: Object.keys(parsed.changes), clearedFields: parsed.clearFields } });
         return { ...application, id: application.id ?? ref.id };
       });
     },

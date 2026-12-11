@@ -188,3 +188,42 @@ export interface ApplicationUpdateRequest {
   changes: Record<string, unknown>;
   clearFields: Array<'awardedAmount' | 'reviewerNotes' | 'finalRank'>;
 }
+
+// Public lookup intentionally has no application/document identity or token.
+export interface ApplicationStatusResult {
+  academicYear: string;
+  department: string;
+  studyYear: string;
+  status: ScholarshipApplication['status'] | 'pending_announcement';
+  awardedAmount?: number;
+}
+
+export interface PublishedApplication {
+  id: string;
+  fullName: string;
+  department: string;
+  studyYear: string;
+  academicYear: string;
+  status: 'eligible_for_interview' | 'awarded';
+  awardedAmount?: number;
+  finalRank?: number;
+  studentId?: never;
+  createdAt?: never;
+}
+export type ApplicationListRecord = ScholarshipApplication | PublishedApplication;
+
+export interface ClearApplicationsPreview {
+  operationId: string;
+  academicYear: string;
+  count: number;
+  confirmation: string;
+  expiresAt: number;
+}
+export interface ClearApplicationsResult {
+  operationId: string;
+  academicYear: string;
+  count: number;
+  deleted: number;
+  skipped: number;
+  status: 'running' | 'complete';
+}

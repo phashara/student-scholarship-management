@@ -1,3 +1,4 @@
+import { printDocument } from '../utils/printDocument';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -79,64 +80,33 @@ export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({
     setIsDownloadingPdf(true);
     setPrintNotice('กำลังแปลงเอกสารและดาวน์โหลดไฟล์ PDF ลงเครื่องของคุณ...');
     try {
-      const fileName = getStudentPdfFileName(application.fullName, application.studentId);
+      const fileName = getStudentPdfFileName(application.fullName, application.studentId, 'score');
       const success = await downloadElementAsPdf('printable-itemized-score-sheet', fileName);
       if (success) {
         setPrintNotice(`ดาวน์โหลดไฟล์ "${fileName}" เรียบร้อยแล้ว`);
       } else {
-        handlePrint();
+        setPrintNotice('สร้างไฟล์ PDF ไม่สำเร็จ กรุณาลองใหม่หรือใช้ปุ่มสั่งพิมพ์');
       }
     } catch (err) {
       console.error('PDF download error:', err);
-      handlePrint();
+      setPrintNotice('สร้างไฟล์ PDF ไม่สำเร็จ กรุณาลองใหม่หรือใช้ปุ่มสั่งพิมพ์');
     } finally {
       setIsDownloadingPdf(false);
-      setTimeout(() => setPrintNotice(null), 4000);
     }
   };
 
   // Robust isolated iframe printing (works in iframe sandboxes & prevents blank page)
-  const handlePrint = () => {
+  const handlePrint = async () => {
     const printContent = document.getElementById('printable-itemized-score-sheet');
-    if (!printContent) {
-      window.print();
-      return;
-    }
-
-    const iframe = document.createElement('iframe');
-    iframe.id = 'print-score-iframe';
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document;
-    if (!doc) {
-      window.print();
-      return;
-    }
-
-    const styleTags = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-      .map((el) => el.outerHTML)
-      .join('\n');
-
-    doc.open();
-    doc.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>ใบคะแนนการประเมินทุน_${application.studentId || ''}_${application.fullName || ''}</title>
-          <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <link rel="preconnect" href="https://fonts.googleapis.com">
-          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-          <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-          ${styleTags}
-          <style>
+    if (!printContent) { setPrintNotice('ไม่พบเอกสารสำหรับพิมพ์'); return; }
+    const styleTags = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(element=>element.outerHTML).join('\n');
+    try {
+      await printDocument({
+        title: `ใบคะแนนการประเมินทุน_${application.studentId || ''}_${application.fullName || ''}`,
+        html: `<div id="printable-itemized-score-sheet" class="space-y-4 text-[8.5pt]">${printContent.innerHTML}</div>`,
+        styles: `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">${styleTags}<style>
             * {
               box-sizing: border-box;
               -webkit-print-color-adjust: exact !important;
@@ -185,32 +155,9 @@ export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({
               object-fit: cover !important;
               display: block !important;
             }
-          </style>
-        </head>
-        <body>
-          <div id="printable-itemized-score-sheet" class="space-y-4 text-[8.5pt]">
-            ${printContent.innerHTML}
-          </div>
-        </body>
-      </html>
-    `);
-    doc.close();
-
-    setTimeout(() => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } catch (err) {
-        console.warn('Iframe print failed, falling back to window.print', err);
-        window.print();
-      } finally {
-        setTimeout(() => {
-          if (document.body.contains(iframe)) {
-            document.body.removeChild(iframe);
-          }
-        }, 4000);
-      }
-    }, 400);
+          </style>`,
+      });
+    } catch (error) { setPrintNotice(error instanceof Error ? error.message : 'เตรียมเอกสารพิมพ์ไม่สำเร็จ กรุณาลองใหม่'); }
   };
 
   const handleSaveNotes = async () => {
@@ -437,7 +384,7 @@ export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({
           </div>
 
           {/* Category Quick Bar (Pillars) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-center text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-2 text-center text-xs">
             <div className="p-2.5 rounded-[16px] bg-[#007AFF]/8 border border-[#007AFF]/20">
               <span className="text-[10px] text-[#007AFF] block font-semibold truncate">1. รายได้ (มีหลักฐาน)</span>
               <strong className="text-sm font-mono text-[#007AFF]">{scoreBreakdown.incomeScore}/30</strong>
@@ -465,6 +412,10 @@ export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({
             <div className="p-2.5 rounded-[16px] bg-[#FF2D55]/8 border border-[#FF2D55]/20">
               <span className="text-[10px] text-[#FF2D55] block font-semibold truncate">7. งานพิเศษ&กิจกรรม</span>
               <strong className="text-sm font-mono text-[#FF2D55]">{scoreBreakdown.selfRelianceScore}/10</strong>
+            </div>
+            <div className="p-2.5 rounded-[16px] bg-sky-50 border border-sky-200">
+              <span className="text-[10px] text-sky-700 block font-semibold truncate">8. ความยาวเหตุผล</span>
+              <strong className="text-sm font-mono text-sky-700">{scoreBreakdown.needReasonScore}/5</strong>
             </div>
           </div>
 

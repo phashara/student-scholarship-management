@@ -1,3 +1,5 @@
+import { printDocument } from '../utils/printDocument';
+import { canonicalDepartment } from '../../functions/src/departments';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -30,11 +32,12 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import { publicStageRows } from '../utils/publicationView';
 import { OFFICIAL_DEPARTMENTS_2569, calculateScholarshipScore } from '../data/scholarshipData';
-import { ScholarshipApplication, TimelineConfig } from '../types';
+import { ScholarshipApplication, TimelineConfig, ApplicationListRecord } from '../types';
 
 interface AnnouncementsSectionProps {
-  applications: ScholarshipApplication[];
+  applications: ApplicationListRecord[];
   timelineConfig: TimelineConfig;
   onViewApplication?: (app: ScholarshipApplication) => void;
   isAdminLoggedIn?: boolean;
@@ -68,8 +71,9 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
   }, [applications, timelineConfig?.academicYear]);
 
   // Interview candidates list: status in ['eligible_for_interview', 'interviewed', 'awarded']
-  // Deduplicated by student ID/name and sorted by evaluation score (คะแนนความจำเป็น) descending
+  // Staff may rank private records by score; public rows use published ranks/names only.
   const interviewCandidates = useMemo(() => {
+    if (!isAdminLoggedIn) return publicStageRows(applications, timelineConfig, 'interview').filter(row => selectedAcademicYear === 'all' || row.academicYear === selectedAcademicYear);
     if (!Array.isArray(applications)) return [];
 
     const rawList = applications.filter((app) => {
@@ -82,7 +86,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
     });
 
     // Deduplicate duplicate applications (e.g. repeated student submissions)
-    const seen = new Map<string, { app: ScholarshipApplication; score: number }>();
+    const seen = new Map<string, { app: ApplicationListRecord; score: number }>();
     for (const app of rawList) {
       if (!app) continue;
       const sid = app.studentId != null ? String(app.studentId).trim() : '';
@@ -90,7 +94,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
       const key = sid || fname || String(app.id || Math.random());
       let score = 0;
       try {
-        const breakdown = calculateScholarshipScore(app);
+        const breakdown = calculateScholarshipScore(app as ScholarshipApplication);
         score = typeof breakdown?.totalScore === 'number' ? breakdown.totalScore : 0;
       } catch {
         score = 0;
@@ -134,10 +138,11 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
         return sidA.localeCompare(sidB);
       })
       .map((item) => item.app);
-  }, [applications, selectedAcademicYear]);
+  }, [applications, selectedAcademicYear, isAdminLoggedIn, timelineConfig?.academicYear, timelineConfig?.systemPhase]);
 
   // Awarded recipients list: status === 'awarded'
   const awardedRecipients = useMemo(() => {
+    if (!isAdminLoggedIn) return publicStageRows(applications, timelineConfig, 'awards').filter(row => selectedAcademicYear === 'all' || row.academicYear === selectedAcademicYear);
     if (!Array.isArray(applications)) return [];
 
     const rawList = applications.filter((app) => {
@@ -147,7 +152,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
       return app.status === 'awarded';
     });
 
-    const seen = new Map<string, { app: ScholarshipApplication; score: number }>();
+    const seen = new Map<string, { app: ApplicationListRecord; score: number }>();
     for (const app of rawList) {
       if (!app) continue;
       const sid = app.studentId != null ? String(app.studentId).trim() : '';
@@ -155,7 +160,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
       const key = sid || fname || String(app.id || Math.random());
       let score = 0;
       try {
-        const breakdown = calculateScholarshipScore(app);
+        const breakdown = calculateScholarshipScore(app as ScholarshipApplication);
         score = typeof breakdown?.totalScore === 'number' ? breakdown.totalScore : 0;
       } catch {
         score = 0;
@@ -194,14 +199,14 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
         return sidA.localeCompare(sidB);
       })
       .map((item) => item.app);
-  }, [applications, selectedAcademicYear]);
+  }, [applications, selectedAcademicYear, isAdminLoggedIn, timelineConfig?.academicYear, timelineConfig?.systemPhase]);
 
   // Filtered by department and search query
   const currentList = activeSubTab === 'interview' ? interviewCandidates : awardedRecipients;
   const filteredList = useMemo(() => {
     return currentList.filter((app) => {
       if (!app) return false;
-      if (selectedDept !== 'all' && app.department !== selectedDept) return false;
+      if (selectedDept !== 'all' && canonicalDepartment(app.department) !== canonicalDepartment(selectedDept)) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const sid = String(app.studentId || '').toLowerCase();
@@ -252,49 +257,17 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
   };
 
   // Robust isolated iframe printing
-  const handlePrint = () => {
+  const handlePrint = async () => {
     const printContent = document.getElementById('printable-announcements-list');
-    if (!printContent) {
-      window.print();
-      return;
-    }
-
-    const iframe = document.createElement('iframe');
-    iframe.id = 'print-announcement-iframe';
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document;
-    if (!doc) {
-      window.print();
-      return;
-    }
-
-    const styleTags = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-      .map((el) => el.outerHTML)
-      .join('\n');
-
-    const tabTitle = activeSubTab === 'interview' ? 'ประกาศรายชื่อผู้มีสิทธิ์สัมภาษณ์ทุน' : 'ประกาศรายชื่อผู้ได้รับทุนการศึกษา';
-
-    doc.open();
-    doc.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>${tabTitle}_คณะสังคมศาสตร์_${selectedAcademicYear}</title>
-          <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <link rel="preconnect" href="https://fonts.googleapis.com">
-          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-          <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-          ${styleTags}
-          <style>
+    if (!printContent) { setToastMessage('ไม่พบเอกสารสำหรับพิมพ์'); return; }
+    const styleTags = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(element=>element.outerHTML).join('\n');
+    try {
+      await printDocument({
+        title: `${activeSubTab === 'interview' ? 'ประกาศรายชื่อผู้มีสิทธิ์สัมภาษณ์ทุน' : 'ประกาศรายชื่อผู้ได้รับทุนการศึกษา'}_คณะสังคมศาสตร์_${selectedAcademicYear}`,
+        html: `<div id="printable-announcements-list" class="space-y-6">${printContent.innerHTML}</div>`,
+        styles: `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">${styleTags}<style>
             * {
               box-sizing: border-box;
               -webkit-print-color-adjust: exact !important;
@@ -325,32 +298,9 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
             table { width: 100%; border-collapse: collapse; }
             th, td { border: 1px solid #d1d5db; padding: 6px 10px; }
             th { background-color: #f3f4f6; }
-          </style>
-        </head>
-        <body>
-          <div id="printable-announcements-list" class="space-y-6">
-            ${printContent.innerHTML}
-          </div>
-        </body>
-      </html>
-    `);
-    doc.close();
-
-    setTimeout(() => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } catch (err) {
-        console.warn('Iframe print failed, falling back to window.print', err);
-        window.print();
-      } finally {
-        setTimeout(() => {
-          if (document.body.contains(iframe)) {
-            document.body.removeChild(iframe);
-          }
-        }, 4000);
-      }
-    }, 400);
+          </style>`,
+      });
+    } catch (error) { setToastMessage(error instanceof Error ? error.message : 'เตรียมเอกสารพิมพ์ไม่สำเร็จ กรุณาลองใหม่'); }
   };
 
   return (

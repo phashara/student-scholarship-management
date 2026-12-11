@@ -1,3 +1,5 @@
+import { downloadCsv } from '../utils/csv';
+import { canonicalDepartment } from '../../functions/src/departments';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -47,20 +49,21 @@ import {
 import {
   OFFICIAL_DEPARTMENTS_2569,
   calculateScholarshipScore,
-  clearAllApplications,
   loadTimelineConfig,
 } from '../data/scholarshipData';
 import {
   clearAllApplicationsOnline,
+  previewClearApplicationsOnline,
   deleteApplicationOnline,
   saveApplicationOnline,
   saveTimelineConfigOnline,
 } from '../services/firebaseService';
-import { AttachedDoc, ScholarshipApplication, ScoreBreakdown, TimelineConfig } from '../types';
+import { AttachedDoc, ScholarshipApplication, ScoreBreakdown, TimelineConfig, ClearApplicationsPreview } from '../types';
 import { applicationSaveError, editedReviewerNotes } from '../utils/applicationSaveError';
 import { formatThaiDateTime, parseDateTimestamp } from '../utils/dateUtils';
 import { DocumentViewerModal } from './DocumentViewerModal';
 import { AdminEditApplicantModal } from './AdminEditApplicantModal';
+import { ClearApplicationsModal } from './ClearApplicationsModal';
 import { DeleteApplicantModal } from './DeleteApplicantModal';
 import { ItemizedScoreModal } from './ItemizedScoreModal';
 import { TimelineEditorModal } from './TimelineEditorModal';
@@ -74,9 +77,9 @@ interface ReviewerDashboardProps {
   onViewApplication: (app: ScholarshipApplication) => void;
   onOpenScoringModal?: () => void;
   timelineConfig?: TimelineConfig;
-  onUpdateTimelineConfig?: (newConfig: TimelineConfig) => void;
+  onUpdateTimelineConfig?: (newConfig: TimelineConfig) => Promise<void>;
   onDeleteApplication?: (appId: string, studentId?: string) => Promise<void> | void;
-  onClearAllApplications?: () => Promise<void> | void;
+  onClearAllApplications?: (preview: ClearApplicationsPreview, confirmation: string) => Promise<void>;
   onNavigateToAnnouncements?: () => void;
 }
 
@@ -510,13 +513,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     onRefresh();
   };
 
-  const handleUpdateTimelineConfigInternal = (newCfg: TimelineConfig) => {
-    if (onUpdateTimelineConfig) {
-      onUpdateTimelineConfig(newCfg);
-    } else {
-      saveTimelineConfigOnline(newCfg);
-    }
-    setTimelineConfig(newCfg);
+  const handleUpdateTimelineConfigInternal = async (newCfg: TimelineConfig) => {
+    if (onUpdateTimelineConfig) await onUpdateTimelineConfig(newCfg);
+    else setTimelineConfig(await saveTimelineConfigOnline(newCfg));
   };
 
   const handleConfirmDeleteSingle = async () => {
@@ -531,15 +530,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     setDeleteTargetApp(null);
   };
 
-  const handleConfirmClearAll = async () => {
-    if (onClearAllApplications) {
-      await onClearAllApplications();
-    } else {
-      await clearAllApplicationsOnline();
-      clearAllApplications();
-      onRefresh();
-    }
-    setIsClearAllModalOpen(false);
+  const handleConfirmClearAll = async (preview: ClearApplicationsPreview, confirmation: string) => {
+    if (onClearAllApplications) await onClearAllApplications(preview,confirmation);
+    else { await clearAllApplicationsOnline(preview,confirmation); onRefresh(); }
   };
 
   // Calculate scores for all applications
@@ -554,7 +547,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     return appsWithScores
       .filter(({ app, score }) => {
         if (selectedAcademicYear !== 'all' && (app.academicYear || '2569') !== selectedAcademicYear) return false;
-        if (selectedDept !== 'all' && app.department !== selectedDept) return false;
+        if (selectedDept !== 'all' && canonicalDepartment(app.department) !== canonicalDepartment(selectedDept)) return false;
         if (selectedStatus !== 'all' && app.status !== selectedStatus) return false;
         if (selectedYear !== 'all' && app.studyYear !== selectedYear) return false;
         if (selectedPriority !== 'all' && score.priorityLevel !== selectedPriority) return false;
@@ -679,68 +672,60 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     ];
 
     const rows = filteredApps.map(({ app, score }) => [
-      `"${app.id}"`,
-      `"${app.academicYear || '2569'}"`,
-      `"${formatThaiDateTime(app.createdAt)}"`,
-      `"${app.status}"`,
-      `"${score.totalScore}"`,
-      `"${score.priorityLabel}"`,
-      `"${score.incomeScore}"`,
-      `"${score.scholarshipHistoryScore || 0}"`,
-      `"${score.gpaxScore || 0}"`,
-      `"${score.allowanceScore}"`,
-      `"${score.familyHardshipScore}"`,
-      `"${score.siblingsScore}"`,
-      `"${score.selfRelianceScore}"`,
-      `"${score.needReasonScore || 0}"`,
-      `"${app.fullName}"`,
-      `"${app.studentId}"`,
-      `"${app.department}"`,
-      `"${app.studyYear}"`,
-      `"${app.phone}"`,
-      `"${app.homeAddress || ''}"`,
-      `"${app.gpaxRange || ''}"`,
-      `"${app.fatherName || ''}"`,
-      `"${app.fatherStatus || ''}"`,
-      `"${app.fatherAge || ''}"`,
-      `"${app.fatherOccupation || ''}"`,
-      `"${app.fatherOccupationDetail || ''}"`,
-      `"${app.motherName || ''}"`,
-      `"${app.motherStatus || ''}"`,
-      `"${app.motherAge || ''}"`,
-      `"${app.motherOccupation || ''}"`,
-      `"${app.motherOccupationDetail || ''}"`,
-      `"${app.guardianName || ''}"`,
-      `"${app.guardianRelation || ''}"`,
-      `"${app.parentsMaritalStatus || ''}"`,
-      `"${app.familyLivingCondition || ''}"`,
-      `"${app.familyIllnessStatus || ''}"`,
-      `"${app.siblingsStudyingCount || ''}"`,
-      `"${app.familyYearlyIncome || ''}"`,
-      `"${app.monthlyAllowance || ''}"`,
-      `"${app.studentLoanStatus || ''}"`,
-      `"${app.pastScholarshipHistory || ''}"`,
-      `"${app.accommodationType || ''}"`,
-      `"${app.partTimeWorkHistory || ''}"`,
-      `"${app.studentActivityParticipation || ''}"`,
-      `"${app.volunteerWorkParticipation || ''}"`,
-      `"${(app.selfPrideOrTalent || '').replace(/"/g, '""')}"`,
-      `"${(app.reasonForApplying || '').replace(/"/g, '""')}"`,
-      `"${(app.scholarshipFundUsagePlan || '').replace(/"/g, '""')}"`,
-      `"${app.awardedAmount || 0}"`,
-      `"${(app.reviewerNotes || '').replace(/"/g, '""')}"`,
+      (app.id),
+      (app.academicYear || '2569'),
+      (formatThaiDateTime(app.createdAt)),
+      (app.status),
+      (score.totalScore),
+      (score.priorityLabel),
+      (score.incomeScore),
+      (score.scholarshipHistoryScore || 0),
+      (score.gpaxScore || 0),
+      (score.allowanceScore),
+      (score.familyHardshipScore),
+      (score.siblingsScore),
+      (score.selfRelianceScore),
+      (score.needReasonScore || 0),
+      (app.fullName),
+      (app.studentId),
+      (app.department),
+      (app.studyYear),
+      (app.phone),
+      (app.homeAddress || ''),
+      (app.gpaxRange || ''),
+      (app.fatherName || ''),
+      (app.fatherStatus || ''),
+      (app.fatherAge || ''),
+      (app.fatherOccupation || ''),
+      (app.fatherOccupationDetail || ''),
+      (app.motherName || ''),
+      (app.motherStatus || ''),
+      (app.motherAge || ''),
+      (app.motherOccupation || ''),
+      (app.motherOccupationDetail || ''),
+      (app.guardianName || ''),
+      (app.guardianRelation || ''),
+      (app.parentsMaritalStatus || ''),
+      (app.familyLivingCondition || ''),
+      (app.familyIllnessStatus || ''),
+      (app.siblingsStudyingCount || ''),
+      (app.familyYearlyIncome || ''),
+      (app.monthlyAllowance || ''),
+      (app.studentLoanStatus || ''),
+      (app.pastScholarshipHistory || ''),
+      (app.accommodationType || ''),
+      (app.partTimeWorkHistory || ''),
+      (app.studentActivityParticipation || ''),
+      (app.volunteerWorkParticipation || ''),
+      ((app.selfPrideOrTalent || '')),
+      ((app.reasonForApplying || '')),
+      ((app.scholarshipFundUsagePlan || '')),
+      (app.awardedAmount || 0),
+      ((app.reviewerNotes || '')),
     ]);
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
     const yrStr = selectedAcademicYear === 'all' ? 'ทุกปีการศึกษา' : selectedAcademicYear;
-    link.setAttribute('download', `ทะเบียนผู้สมัครทุน_คณะสังคมศาสตร์_${yrStr}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv([headers,...rows], `ทะเบียนผู้สมัครทุน_คณะสังคมศาสตร์_${yrStr}.csv`);
   };
 
   // Stats (calculated according to selected academic year)
@@ -791,7 +776,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     return appsWithScores
       .filter(({ app, score }) => {
         if (selectedAcademicYear !== 'all' && (app.academicYear || '2569') !== selectedAcademicYear) return false;
-        if (selectedDept !== 'all' && app.department !== selectedDept) return false;
+        if (selectedDept !== 'all' && canonicalDepartment(app.department) !== canonicalDepartment(selectedDept)) return false;
         if (selectedYear !== 'all' && app.studyYear !== selectedYear) return false;
 
         // Allocation scope filter
@@ -927,16 +912,16 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     ];
 
     const rows = sortedCandidatesForAllocation.map((item, idx) => [
-      `"${item.app.finalRank !== undefined && item.app.finalRank !== null && String(item.app.finalRank).trim() !== '' ? Number(item.app.finalRank) : (idx + 1)}"`,
-      `"${idx + 1}"`,
-      `"${item.app.studentId || ''}"`,
-      `"${item.app.fullName || ''}"`,
-      `"${item.app.department || ''}"`,
-      `"${item.app.studyYear || ''}"`,
-      `"${item.app.gpaxRange || item.app.gpax || ''}"`,
-      `"${item.score.totalScore}"`,
-      `"${item.score.priorityLabel}"`,
-      `"${
+      (item.app.finalRank !== undefined && item.app.finalRank !== null && String(item.app.finalRank).trim() !== '' ? Number(item.app.finalRank) : (idx + 1)),
+      (idx + 1),
+      (item.app.studentId || ''),
+      (item.app.fullName || ''),
+      (item.app.department || ''),
+      (item.app.studyYear || ''),
+      (item.app.gpaxRange || item.app.gpax || ''),
+      (item.score.totalScore),
+      (item.score.priorityLabel),
+      (
         item.app.status === 'awarded'
           ? 'อนุมัติจัดสรรทุน (ได้รับทุน)'
           : item.app.status === 'interviewed'
@@ -946,22 +931,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           : item.app.status === 'not_selected'
           ? 'ไม่อยู่ในกลุ่มคัดเลือก'
           : item.app.status
-      }"`,
-      `"${item.app.status === 'awarded' ? (item.app.awardedAmount ?? 0) : 0}"`,
-      `"${(item.app.reviewerNotes || '').replace(/"/g, '""')}"`,
-      `"${item.app.phone || ''}"`,
+      ),
+      (item.app.status === 'awarded' ? (item.app.awardedAmount ?? 0) : 0),
+      ((item.app.reviewerNotes || '')),
+      (item.app.phone || ''),
     ]);
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
     const yrStr = selectedAcademicYear === 'all' ? (currentTimelineConfig?.academicYear || '2569') : selectedAcademicYear;
-    link.setAttribute('download', `มติการจัดสรรทุนการศึกษา_คณะสังคมศาสตร์_${yrStr}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv([headers,...rows], `มติการจัดสรรทุนการศึกษา_คณะสังคมศาสตร์_${yrStr}.csv`);
   };
 
   return (
@@ -1023,10 +1000,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 type="button"
                 onClick={handleClearAllData}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FF3B30]/10 hover:bg-[#FF3B30]/20 text-[#D70015] text-xs font-bold transition-all active:scale-95 cursor-pointer"
-                title="ล้างข้อมูลใบสมัครทั้งหมดเพื่อเริ่มรับสมัครจริง"
+                title="ตรวจนับและล้างใบสมัครเฉพาะปีการศึกษาที่ระบุ"
               >
                 <Trash2 className="w-4 h-4 text-[#D70015]" />
-                <span>ล้างข้อมูล ({applications.length})</span>
+                <span>ล้างใบสมัครตามปี</span>
               </button>
             )}
 
@@ -1758,7 +1735,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               )}
             </div>
             <p className="text-xs text-[#636366] leading-relaxed">
-              เกณฑ์การประเมินคำนวณจาก 7 มิติสำคัญ: รายได้ครอบครัว (25 คะแนน) + ภาระหนี้สินครอบครัว (15 คะแนน) + เงินค่าใช้จ่ายที่นิสิตได้รับต่อเดือน (15 คะแนน) + สภาพความยากลำบากและการเจ็บป่วย (15 คะแนน) + ภาระพี่น้องกำลังศึกษา (10 คะแนน) + การพึ่งพาตนเอง/งานพิเศษ/จิตอาสา (10 คะแนน) + ผลการเรียนและความพร้อม (10 คะแนน)
+              สูตรเดิมรวม 8 หมวด: รายได้ครอบครัว 30 + ประวัติทุน/กยศ. 5 + ค่าใช้จ่ายรายเดือน 15 + ครอบครัวและการเจ็บป่วย 15 + พี่น้องกำลังศึกษา 10 + งานพิเศษ/กิจกรรม 10 + GPAX 10 + ความยาวคำตอบเหตุผล 5 = 100 คะแนน คะแนนค่าที่พักเป็นข้อมูลประกอบและไม่รวมในคะแนนเต็ม 100
             </p>
           </div>
 
@@ -2401,15 +2378,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       {isTimelineEditorOpen && (
         <TimelineEditorModal
           initialConfig={currentTimelineConfig}
-          onSave={(newCfg) => {
-            if (onUpdateTimelineConfig) {
-              onUpdateTimelineConfig(newCfg);
-            } else {
-              saveTimelineConfigOnline(newCfg);
-            }
-            setTimelineConfig(newCfg);
-            setIsTimelineEditorOpen(false);
-          }}
+          onSave={handleUpdateTimelineConfigInternal}
           onClose={() => setIsTimelineEditorOpen(false)}
         />
       )}
@@ -2437,15 +2406,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         onConfirmDelete={handleConfirmDeleteSingle}
       />
 
-      {/* Clear All Applicants Modal (ตรวจสิทธิ์ผู้ดูแลระบบ) */}
-      <DeleteApplicantModal
-        isOpen={isClearAllModalOpen}
+      {isClearAllModalOpen && <ClearApplicationsModal
+        academicYear={selectedAcademicYear === 'all' ? currentTimelineConfig.academicYear : selectedAcademicYear}
+        onPreview={previewClearApplicationsOnline}
+        onConfirm={handleConfirmClearAll}
         onClose={() => setIsClearAllModalOpen(false)}
-        application={null}
-        isClearAll={true}
-        totalCount={applications.length}
-        onConfirmDelete={handleConfirmClearAll}
-      />
+      />}
 
       {/* Document Viewer Modal for Reviewers */}
       {viewerDocument && (

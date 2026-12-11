@@ -1,3 +1,5 @@
+import { parseDateTimestamp } from '../utils/dateUtils';
+import { OFFICIAL_DEPARTMENTS } from '../../functions/src/departments';
 import { AnnouncementItem, ScholarshipApplication, ScoreBreakdown, TimelineConfig } from '../types';
 import {
   STORAGE_KEY,
@@ -6,6 +8,10 @@ import {
   safeSetDraftLocalStorage,
   saveAppIndexedDB,
   clearAppsIndexedDB,
+  loadAppsIndexedDB,
+  canReadPrivateLocalCache,
+  isPrivateCacheAuthorized,
+  privateCacheGeneration,
 } from '../utils/offlineStorage';
 
 export { STORAGE_KEY, DRAFT_STORAGE_KEY };
@@ -13,13 +19,7 @@ export { STORAGE_KEY, DRAFT_STORAGE_KEY };
 export const ACADEMIC_YEAR = '2569';
 
 // ภาควิชา คณะสังคมศาสตร์ ประจำปีการศึกษา 2569
-export const OFFICIAL_DEPARTMENTS_2569 = [
-  'จิตวิทยา',
-  'ประวัติศาสตร์',
-  'รัฐศาสตร์และรัฐประศาสนศาสตร์',
-  'สังคมวิทยาและมานุษยวิทยา',
-  'สถานประชาคมอาเซียนศึกษา',
-];
+export const OFFICIAL_DEPARTMENTS_2569 = OFFICIAL_DEPARTMENTS;
 
 export const STUDY_YEAR_OPTIONS = [
   'ชั้นปีที่ 1',
@@ -333,6 +333,9 @@ export function calculateScholarshipScore(app: Partial<ScholarshipApplication>):
     colorClass = 'text-[#1a73e8] bg-[#e8f0fe] border-[#1a73e8]/30';
   }
 
+  const optionNote = (value: string | undefined, options: string[], points: number) => options.includes(value || '')
+    ? `${value} (${points} คะแนน)`
+    : `ไม่ระบุหรือไม่ตรงตัวเลือก: ${points} คะแนนตามสูตรเดิม`;
   // Detailed itemized scores for staff view
   const itemizedScores = [
     {
@@ -343,12 +346,7 @@ export function calculateScholarshipScore(app: Partial<ScholarshipApplication>):
       applicantValue: `${app.familyYearlyIncome || 'ไม่ระบุ'}${app.incomeCertificateDoc ? ' (มีหนังสือรับรองรายได้/สลิปแนบ)' : ''}`,
       score: incomeScore,
       maxScore: 30,
-      criteriaNote:
-        incomeScore >= 27
-          ? 'รายได้ต่ำกว่า 90,000 บ./ปี (ความจำเป็นสูงสุด 27-30 คะแนน)'
-          : incomeScore >= 18
-          ? 'รายได้ 120,000 - 179,999 บ./ปี (18-21 คะแนน)'
-          : 'รายได้มากกว่า 180,000 บ./ปี',
+      criteriaNote: optionNote(app.familyYearlyIncome, INCOME_BRACKET_OPTIONS, incomeScore),
       colorTheme: 'blue',
     },
     {
@@ -359,12 +357,7 @@ export function calculateScholarshipScore(app: Partial<ScholarshipApplication>):
       applicantValue: `กยศ: ${app.studentLoanStatus || 'ไม่กู้'} | ทุนอื่น: ${app.pastScholarshipHistory || 'ไม่เคยได้รับทุน'}`,
       score: scholarshipHistoryScore,
       maxScore: 5,
-      criteriaNote:
-        scholarshipHistoryScore === 0
-          ? 'เป็นผู้กู้ยืม กยศ./กรอ. (0 คะแนน)'
-          : scholarshipHistoryScore === 3
-          ? 'เคยได้รับทุนการศึกษาอื่นปี 68/69 (3 คะแนน)'
-          : 'ไม่เคยกู้ กยศ. และไม่เคยได้รับทุนใดๆ เลย (5 คะแนนเต็ม)',
+      criteriaNote: `สูตรเดิมพิจารณาค่า กยศ.: ${app.studentLoanStatus || 'ไม่ระบุ'} และทุนอื่น: ${app.pastScholarshipHistory || 'ไม่ระบุ'} (${scholarshipHistoryScore} คะแนน)`,
       colorTheme: 'teal',
     },
     {
@@ -375,14 +368,7 @@ export function calculateScholarshipScore(app: Partial<ScholarshipApplication>):
       applicantValue: app.gpaxRange || 'ไม่ระบุ',
       score: gpaxScore,
       maxScore: 10,
-      criteriaNote:
-        gpaxScore === 10
-          ? 'มากกว่า 3.50 (10 คะแนนเต็ม [5x2])'
-          : gpaxScore === 8
-          ? '3.00 - 3.49 (8 คะแนน [4x2])'
-          : gpaxScore === 6
-          ? '2.50 - 2.99 (6 คะแนน [3x2])'
-          : 'น้อยกว่า 2.50 (4 คะแนน [2x2])',
+      criteriaNote: optionNote(app.gpaxRange, GPAX_RANGE_OPTIONS, gpaxScore),
       colorTheme: 'sky',
     },
     {
@@ -393,12 +379,7 @@ export function calculateScholarshipScore(app: Partial<ScholarshipApplication>):
       applicantValue: app.monthlyAllowance ? `${app.monthlyAllowance} บาท` : 'ไม่ระบุ',
       score: allowanceScore,
       maxScore: 15,
-      criteriaNote:
-        allowanceScore >= 12
-          ? 'ได้รับค่าใช้จ่ายน้อยกว่า 4,000 บ./เดือน (ขาดแคลนค่าครองชีพ)'
-          : allowanceScore >= 4
-          ? 'ได้รับค่าใช้จ่าย 4,000 - 5,999 บ./เดือน'
-          : 'ได้รับค่าใช้จ่ายมากกว่า 6,000 บ./เดือน',
+      criteriaNote: optionNote(app.monthlyAllowance, MONTHLY_ALLOWANCE_OPTIONS, allowanceScore),
       colorTheme: 'green',
     },
     {
@@ -409,14 +390,7 @@ export function calculateScholarshipScore(app: Partial<ScholarshipApplication>):
       applicantValue: app.familyIllnessStatus || 'ไม่มีโรคประจำตัว',
       score: illnessScore,
       maxScore: 8,
-      criteriaNote:
-        illnessScore === 8
-          ? 'โรครุนแรงจนทำให้ประกอบอาชีพไม่ได้ (+8)'
-          : illnessScore === 5
-          ? 'โรครุนแรงแต่สามารถทำงานได้ (+5)'
-          : illnessScore === 2
-          ? 'โรคไม่รุนแรง (+2)'
-          : 'ไม่มีโรคประจำตัว (0)',
+      criteriaNote: optionNote(app.familyIllnessStatus, FAMILY_ILLNESS_OPTIONS, illnessScore),
       colorTheme: 'purple',
     },
     {
@@ -427,14 +401,7 @@ export function calculateScholarshipScore(app: Partial<ScholarshipApplication>):
       applicantValue: app.parentsMaritalStatus || 'อยู่ด้วยกันกับบิดามารดาในครัวเรือนเดียวกัน',
       score: maritalStatusScore,
       maxScore: 7,
-      criteriaNote:
-        maritalStatusScore === 7
-          ? 'ไม่ได้อยู่กับบิดามารดาและไม่มีสภาพเป็นครอบครัว (+7)'
-          : maritalStatusScore === 5
-          ? 'ไม่ได้อยู่ด้วยกันแต่ยังมีสภาพเป็นครอบครัว (+5)'
-          : maritalStatusScore === 4
-          ? 'อยู่ด้วยกันกับบิดาหรือมารดาคนเดียว (+4)'
-          : 'อยู่ด้วยกันในครัวเรือนเดียวกัน (+2)',
+      criteriaNote: optionNote(app.parentsMaritalStatus, PARENTS_MARITAL_OPTIONS, maritalStatusScore),
       colorTheme: 'purple',
     },
     {
@@ -445,14 +412,7 @@ export function calculateScholarshipScore(app: Partial<ScholarshipApplication>):
       applicantValue: app.siblingsStudyingCount || 'ไม่มี',
       score: siblingsScore,
       maxScore: 10,
-      criteriaNote:
-        siblingsScore === 10
-          ? 'มีพี่น้องกำลังศึกษามากกว่า 3 คน (ภาระการส่งเสียสูงมาก)'
-          : siblingsScore === 7
-          ? 'มีพี่น้องกำลังศึกษา 2 คน'
-          : siblingsScore === 4
-          ? 'มีพี่น้องกำลังศึกษา 1 คน'
-          : 'ไม่มีพี่น้องที่กำลังศึกษา (0)',
+      criteriaNote: optionNote(app.siblingsStudyingCount, SIBLINGS_STUDYING_OPTIONS, siblingsScore),
       colorTheme: 'indigo',
     },
     {
@@ -503,16 +463,13 @@ export function calculateScholarshipScore(app: Partial<ScholarshipApplication>):
       id: 'q24_26_need',
       moduleLabel: 'Module 8',
       questionNumber: 'ข้อ 24-26',
-      title: 'เหตุผลความจำเป็นและความตั้งใจศึกษา',
+      title: 'ความยาวคำตอบเหตุผลความจำเป็น (ข้อ 25)',
       applicantValue: app.reasonForApplying
         ? `${app.reasonForApplying.slice(0, 60)}${app.reasonForApplying.length > 60 ? '...' : ''}`
         : 'ระบุความจำเป็นเบื้องต้น',
       score: needReasonScore,
       maxScore: 5,
-      criteriaNote:
-        needReasonScore === 5
-          ? 'ชี้แจงความเดือดร้อนและความจำเป็นชัดเจนเป็นลายลักษณ์อักษร (+5)'
-          : 'ชี้แจงความจำเป็นระดับทั่วไป (+3)',
+      criteriaNote: needReasonScore === 5 ? 'คำตอบเหตุผลหลังตัดช่องว่างยาวกว่า 30 ตัวอักษร (+5)' : needReasonScore === 3 ? 'คำตอบเหตุผลหลังตัดช่องว่างยาว 1–30 ตัวอักษร (+3)' : 'ไม่ได้ระบุคำตอบเหตุผล (+1 คะแนนตามสูตรเดิม)',
       colorTheme: 'sky',
     },
   ];
@@ -624,99 +581,15 @@ export const DEFAULT_TIMELINE_CONFIG: TimelineConfig = {
 export const TIMELINE_STORAGE_KEY = 'nu_socsci_scholarship_timeline_config_2569';
 
 export function normalizeTimelineConfig(config?: TimelineConfig | null): TimelineConfig {
-  if (!config) return DEFAULT_TIMELINE_CONFIG;
-
-  const rawSteps = Array.isArray(config.steps) && config.steps.length > 0
-    ? config.steps
-    : DEFAULT_TIMELINE_CONFIG.steps;
-
-  const steps = rawSteps.map((st) => {
-    if (!st) return st;
-
-    // Fix Step 1 (รับสมัคร)
-    if (st.id === 'step-1' || (typeof st.title === 'string' && st.title.includes('กรอกใบสมัคร'))) {
-      return {
-        ...st,
-        dateStr: 'ตั้งแต่บัดนี้ – 15 กันยายน 2569',
-        title: 'กรอกใบสมัครขอรับทุนการศึกษาออนไลน์ (Module 0-8)',
-      };
-    }
-
-    // Fix Step 2 (ประกาศรายชื่อผู้มีสิทธิ์สัมภาษณ์: 18 กันยายน 2569, ล้างวันที่ 28 ที่อาจค้างในเครื่องอื่น)
-    if (st.id === 'step-2' || (typeof st.title === 'string' && st.title.includes('ประกาศรายชื่อ'))) {
-      let updatedDate = typeof st.dateStr === 'string' ? st.dateStr : '';
-      if (updatedDate.includes('28') || !updatedDate) {
-        updatedDate = '18 กันยายน 2569';
-      }
-      return {
-        ...st,
-        dateStr: updatedDate,
-        title: 'ประกาศรายชื่อนิสิตผู้มีสิทธิเข้าสัมภาษณ์ทุน',
-        subtitle: 'ตรวจสอบรายชื่อผ่านระบบนี้ และทางเพจเฟซบุ๊ก "งานกิจการนิสิต คณะสังคมศาสตร์ ม.นเรศวร"',
-      };
-    }
-
-    // Fix Step 3 (สัมภาษณ์: 15 ตุลาคม 2569 ห้องประชุมราชพฤกษ์ 1)
-    if (st.id === 'step-3' || (typeof st.title === 'string' && st.title.includes('สัมภาษณ์'))) {
-      let updatedDate = typeof st.dateStr === 'string' ? st.dateStr : '';
-      if (updatedDate.includes('23 กันยายน') || updatedDate.includes('28') || !updatedDate) {
-        updatedDate = '15 ตุลาคม 2569 เวลา 17.00 น. เป็นต้นไป';
-      }
-      let updatedLocation = typeof st.location === 'string' ? st.location : '';
-      if (updatedLocation.includes('ราชพฤกษ์ 3') || !updatedLocation) {
-        updatedLocation = 'ห้องประชุมราชพฤกษ์ 1 อาคารคณะสังคมศาสตร์';
-      }
-      let updatedSub = typeof st.subtitle === 'string' ? st.subtitle : '';
-      if (updatedSub.includes('ราชพฤกษ์ 3')) {
-        updatedSub = updatedSub.replace(/ราชพฤกษ์ 3/g, 'ราชพฤกษ์ 1');
-      }
-      return {
-        ...st,
-        dateStr: updatedDate,
-        location: updatedLocation,
-        subtitle: updatedSub,
-      };
-    }
-
-    // Fix Step 5 (พิธีมอบทุนการศึกษา ในงานวันคล้ายวันสถาปนาคณะสังคมศาสตร์)
-    if (st.id === 'step-5' || (typeof st.title === 'string' && (st.title.includes('สถาปนา') || st.title.includes('มอบทุน')))) {
-      return {
-        ...st,
-        dateStr: 'วันศุกร์ที่ 6 พฤศจิกายน 2569 (เวลา 08.30 - 12.00 น.)',
-        location: 'โถงชั้น 1 อาคารคณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร',
-        subtitle: 'ณ โถงชั้น 1 อาคารคณะสังคมศาสตร์ นิสิตรับมอบทุนและส่งเอกสารเบิกจ่ายเงินเข้าบัญชี (เอกสารที่ต้องเตรียม: สำเนาบัตรประชาชน 1 ฉบับ, สำเนาหน้าบัญชีธนาคาร 1 ฉบับ)',
-        title: 'พิธีมอบทุนการศึกษา ในงานวันคล้ายวันสถาปนาคณะสังคมศาสตร์',
-      };
-    }
-
-    // General fallback for any remaining 28 กันยายน
-    if (typeof st.dateStr === 'string' && st.dateStr.includes('28 กันยายน')) {
-      return {
-        ...st,
-        dateStr: st.dateStr.replace(/28 กันยายน/g, '18 กันยายน'),
-      };
-    }
-
-    return st;
-  });
-
-  const criticalNotice = {
-    ...DEFAULT_TIMELINE_CONFIG.criticalNotice,
-    ...(config.criticalNotice || {}),
-  };
-  if (criticalNotice.interviewDate?.includes('23 กันยายน') || criticalNotice.interviewDate?.includes('28')) {
-    criticalNotice.interviewDate = '15 ตุลาคม 2569 เวลา 17.00 น. เป็นต้นไป';
-  }
-  if (criticalNotice.interviewLocation?.includes('ราชพฤกษ์ 3')) {
-    criticalNotice.interviewLocation = 'ห้องประชุมราชพฤกษ์ 1 อาคารคณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร';
-  }
-
+  if (!config) return structuredClone(DEFAULT_TIMELINE_CONFIG);
   return {
     ...DEFAULT_TIMELINE_CONFIG,
     ...config,
-    version: DEFAULT_TIMELINE_CONFIG.version,
-    steps,
-    criticalNotice,
+    systemPhase: config.systemPhase ?? 'closed_screening',
+    steps: Array.isArray(config.steps) ? config.steps : DEFAULT_TIMELINE_CONFIG.steps,
+    qualifications: Array.isArray(config.qualifications) ? config.qualifications : DEFAULT_TIMELINE_CONFIG.qualifications,
+    requiredDocuments: Array.isArray(config.requiredDocuments) ? config.requiredDocuments : DEFAULT_TIMELINE_CONFIG.requiredDocuments,
+    criticalNotice: {...DEFAULT_TIMELINE_CONFIG.criticalNotice,...config.criticalNotice},
   };
 }
 
@@ -768,17 +641,12 @@ export function resetTimelineConfig(): TimelineConfig {
 export const INITIAL_APPLICATIONS_2569: ScholarshipApplication[] = [];
 
 export function loadApplications(): ScholarshipApplication[] {
+  if (!canReadPrivateLocalCache()) return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      safeSetApplicationsLocalStorage([]);
-      return [];
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      safeSetApplicationsLocalStorage([]);
-      return [];
-    }
+    if (!Array.isArray(parsed)) return [];
     // Update any legacy APP-2569 prefix to FSS-2569
     const updated = parsed.map((item: ScholarshipApplication) => {
       if (item.id && item.id.startsWith('APP-2569-')) {
@@ -793,6 +661,21 @@ export function loadApplications(): ScholarshipApplication[] {
   }
 }
 
+export async function loadApplicationsWithFallback(): Promise<ScholarshipApplication[]> {
+  if (!isPrivateCacheAuthorized()) return [];
+  const generation = privateCacheGeneration();
+  const local = loadApplications();
+  let hasLocal = false;
+  try { const raw = canReadPrivateLocalCache() && localStorage.getItem(STORAGE_KEY); hasLocal = !!raw && Array.isArray(JSON.parse(raw)); } catch { /* use IDB */ }
+  const backup = await loadAppsIndexedDB();
+  if (!isPrivateCacheAuthorized() || generation !== privateCacheGeneration()) return [];
+  if (!hasLocal) return backup;
+  // Restore full attachments only for identities still present in the current
+  // local register; an older IDB backup must not resurrect deleted records.
+  const complete = new Map(backup.map(app=>[app.id.replace(/^APP-/, 'FSS-'),app]));
+  return local.map(app=>{const full=complete.get(app.id.replace(/^APP-/, 'FSS-'));return full && parseDateTimestamp(full.updatedAt) >= parseDateTimestamp(app.updatedAt) ? {...full,id:app.id} : app;});
+}
+
 export function clearAllApplications(): void {
   try {
     safeSetApplicationsLocalStorage([]);
@@ -803,6 +686,7 @@ export function clearAllApplications(): void {
 }
 
 export function saveApplication(app: ScholarshipApplication, options: { serverConfirmed?: boolean } = {}): void {
+  if (!isPrivateCacheAuthorized()) return;
   try {
     const apps = loadApplications();
     const existingIndex = apps.findIndex(
@@ -812,7 +696,7 @@ export function saveApplication(app: ScholarshipApplication, options: { serverCo
     );
     // A delayed acknowledgement must not replace a newer listener snapshot.
     if (options.serverConfirmed && existingIndex >= 0 &&
-        Date.parse(apps[existingIndex].updatedAt) > Date.parse(app.updatedAt)) return;
+        parseDateTimestamp(apps[existingIndex].updatedAt) > parseDateTimestamp(app.updatedAt)) return;
     const cached = options.serverConfirmed ? { ...app } : { ...app, updatedAt: new Date().toISOString() };
     if (existingIndex >= 0) apps[existingIndex] = cached;
     else apps.unshift(cached);

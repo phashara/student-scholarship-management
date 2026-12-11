@@ -5,20 +5,22 @@ const vm = require('node:vm');
 const { stripTypeScriptTypes } = require('node:module');
 const source = fs.readFileSync('src/App.tsx', 'utf8');
 
-function authHarness() {
+function authHarness({cacheLoad} = {}) {
   const start = source.lastIndexOf('useEffect(() => {', source.indexOf('const unsubscribeAuth'));
   const end = source.indexOf('\n  }, []);', start);
-  let listener, admin = false, apps = [];
+  let listener, admin = false, apps = []; const cacheEvents=[];
   const cleanup = vm.runInNewContext(stripTypeScriptTypes('(() => {' + source.slice(start + 'useEffect(() => {'.length, end) + '})()', {
     mode: 'transform',
   }), {
-    auth: {}, onAuthStateChanged: (_auth, callback) => { listener = callback; return () => {}; },
+    auth: {}, authGenerationRef:{current:0}, setSelectedApplication:()=>{}, onAuthStateChanged: (_auth, callback) => { listener = callback; return () => {}; },
     setIsAdminLoggedIn: value => { admin = value; }, setApplications: value => { apps = value; },
     safeSetApplicationsLocalStorage: () => {}, clearAppsIndexedDB: async () => {},
+    revokePrivateCacheAccess:()=>cacheEvents.push('revoke'),setPrivateCacheUser:async uid=>cacheEvents.push(uid===null?'clear':'authorize'),
+    loadApplicationsWithFallback:cacheLoad??(async()=>[{id:'synthetic-private'}]),
     loadApplications: () => [{ id: 'synthetic-private' }], backfillPublicApplicationsOnce: async () => {},
     loadTimelineConfig: () => ({}), setTimelineConfig: () => {}, console,
   });
-  return { fire: user => listener(user), admin: () => admin, apps: () => apps, cleanup };
+  return { cacheEvents, fire: user => listener(user ? {...user,uid:user.uid??'synthetic-admin'}:null), admin: () => admin, apps: () => apps, cleanup };
 }
 
 function delayedUser() {
@@ -73,4 +75,14 @@ test('public refresh never loads legacy private cache and preserves cooldown', (
   assert.equal(cacheReads, 0);
   assert.equal(updates, 0);
   assert.equal(reconnects, 1);
+});
+
+test('failed claim lookup clears persistent private caches rather than only hiding the current view',async()=>{
+ const x=authHarness();await x.fire({emailVerified:true,getIdTokenResult:async()=>{throw Error('revoked')}});assert.ok(x.cacheEvents.includes('revoke'));assert.ok(x.cacheEvents.includes('clear'));assert.equal(x.admin(),false);
+});
+test('verified admin awaits authorized IndexedDB fallback before restoring the private view',async()=>{
+ let resolve;const cache=new Promise(r=>resolve=r);const x=authHarness({cacheLoad:()=>cache});const pending=x.fire({emailVerified:true,getIdTokenResult:async()=>({claims:{admin:true}})});await new Promise(r=>setImmediate(r));assert.equal(x.admin(),false);await x.fire(null);resolve([{id:'old-private-backup'}]);await pending;assert.equal(x.admin(),false);assert.equal(x.apps().length,0);
+});
+test('logout revokes access and clears the private view before signOut finishes',async()=>{
+ const body=source.match(/const handleAdminLogout = async \(\) => \{([\s\S]*?)\n  };/)[1];const events=[];let finish;const pending=new Promise(r=>finish=r);const run=vm.runInNewContext(stripTypeScriptTypes('(async()=>{'+body+'})'),{auth:{},authGenerationRef:{current:0},signOut:()=>pending,revokePrivateCacheAccess:()=>events.push('revoke'),setPrivateCacheUser:async uid=>events.push(uid),setIsAdminLoggedIn:value=>events.push(value),setApplications:()=>events.push('empty'),setSelectedApplication:()=>{},safeSetApplicationsLocalStorage:()=>{},clearAppsIndexedDB:async()=>{},activeTab:'status',setActiveTab:()=>{}});const call=run();assert.ok(events.includes('revoke'));assert.ok(events.includes('empty'));finish();await call;assert.ok(events.includes(null));
 });

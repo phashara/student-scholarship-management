@@ -1,3 +1,4 @@
+import { canonicalDepartment, OFFICIAL_DEPARTMENTS } from '../../functions/src/departments';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
@@ -25,13 +26,7 @@ interface AdminEditApplicantModalProps {
   onDeleteClick?: () => void;
 }
 
-const DEPARTMENTS = [
-  'ภาควิชาจิตวิทยา',
-  'ภาควิชาประวัติศาสตร์',
-  'ภาควิชารัฐศาสตร์และรัฐประศาสนศาสตร์',
-  'ภาควิชาสังคมวิทยาและมานุษยวิทยา',
-  'สถานประชาคมอาเซียนศึกษา',
-];
+const DEPARTMENTS = OFFICIAL_DEPARTMENTS;
 
 const STUDY_YEARS = [
   'ชั้นปีที่ 1',
@@ -245,11 +240,12 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
                     ภาควิชา / สถาน <span className="text-[#FF3B30]">*</span>
                   </label>
                   <select
-                    value={formData.department || ''}
+                    value={canonicalDepartment(formData.department)}
                     onChange={(e) => handleChange('department', e.target.value)}
                     required
                     className="w-full px-3.5 py-2.5 rounded-[12px] border border-black/[0.12] focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 text-sm outline-none bg-white transition-all"
                   >
+                    {formData.department && !DEPARTMENTS.includes(canonicalDepartment(formData.department)) && <option value={canonicalDepartment(formData.department)}>{formData.department}</option>}
                     {DEPARTMENTS.map((dept) => (
                       <option key={dept} value={dept}>
                         {dept}

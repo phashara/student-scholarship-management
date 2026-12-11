@@ -1,3 +1,4 @@
+import { parseDateTimestamp } from '../utils/dateUtils';
 /**
  * Firebase Firestore Service Layer for Scholarship Applications & Timeline
  */
@@ -6,16 +7,19 @@ import {
   collection,
   doc,
   onSnapshot,
-  setDoc,
+  getDocsFromServer,
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { decodePublishedRow } from '../utils/publicationView';
+import { readPublicationConfig, isDirectoryReleased, type DirectoryStage } from '../../functions/src/publicationPolicy';
 import { buildApplicationUpdate } from '../utils/applicationUpdate';
 import { validateSubmissionSize } from '../utils/applicationSubmission';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest } from '../types';
+import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest, ApplicationStatusResult, PublishedApplication, ClearApplicationsPreview, ClearApplicationsResult } from '../types';
 import {
   DEFAULT_TIMELINE_CONFIG,
   loadApplications as loadLocalApplications,
+  loadApplicationsWithFallback,
   saveApplication as saveLocalApplication,
   loadTimelineConfig as loadLocalTimelineConfig,
   saveTimelineConfig as saveLocalTimelineConfig,
@@ -23,7 +27,9 @@ import {
 } from '../data/scholarshipData';
 import {
   safeSetApplicationsLocalStorage,
-  saveAppsIndexedDB,
+  replaceAppsIndexedDB,
+  privateCacheGeneration,
+  isPrivateCacheAuthorized,
   deleteAppIndexedDB,
   clearAppsIndexedDB,
 } from '../utils/offlineStorage';
@@ -35,6 +41,7 @@ const functions = getFunctions(undefined, 'asia-southeast1');
 
 const normalizeApplicationId = (id: string) => id.replace(/^APP-/, 'FSS-');
 const pendingDeletedApplicationIds = new Set<string>();
+let privateRosterRevision = 0;
 
 export type ReadFailureStatus = 'quota-exceeded' | 'permission-denied' | 'unavailable' | 'error';
 export type ApplicationReadStatus = 'idle' | 'loading' | 'cache' | 'server' | ReadFailureStatus;
@@ -77,30 +84,90 @@ export function sanitizeForFirestore(obj: Record<string, any>): Record<string, a
 /**
  * Subscribe to real-time applications updates from Firestore
  */
+export function subscribePublicApplications(
+  value: unknown,
+  onUpdate: (apps: PublishedApplication[]) => void,
+  onError?: (error: unknown) => void,
+  onStatus?: (status: ApplicationReadStatus) => void,
+): () => void {
+  onUpdate([]);
+  const config = readPublicationConfig(value);
+  if (!config) { onStatus?.('idle'); return () => {}; }
+  const stages = (['interview', 'awards'] as DirectoryStage[]).filter(stage => isDirectoryReleased(config, config.academicYear, stage));
+  if (!stages.length) { onStatus?.('server'); return () => {}; }
+  onStatus?.('loading');
+  let active = true;
+  const ready = new Set<DirectoryStage>();
+  const failed = new Map<DirectoryStage, ReadFailureStatus>();
+  const rows = new Map<DirectoryStage, PublishedApplication[]>();
+  const emit = () => {
+    if (!active) return;
+    if (failed.size) { onUpdate([]); onStatus?.(failed.values().next().value!); return; }
+    if (ready.size !== stages.length) return;
+    const combined = new Map<string, PublishedApplication>();
+    for (const stage of stages) for (const row of rows.get(stage) ?? []) combined.set(row.id, row);
+    onUpdate([...combined.values()]); onStatus?.('server');
+  };
+  const stops = stages.map(stage => onSnapshot(
+    collection(db, 'published_applications_v1', config.academicYear, stage),
+    { includeMetadataChanges: true },
+    snapshot => {
+      if (!active || snapshot.metadata.hasPendingWrites) return;
+      if (snapshot.metadata.fromCache) { ready.delete(stage); onUpdate([]); onStatus?.('cache'); return; }
+      const entries: PublishedApplication[] = [];
+      snapshot.forEach(row => {
+        const entry = decodePublishedRow(row.id, row.data(), stage);
+        if (entry && entry.academicYear === config.academicYear) entries.push(entry);
+      });
+      rows.set(stage, entries); ready.add(stage); failed.delete(stage); emit();
+    },
+    error => {
+      if (!active) return;
+      failed.set(stage, firestoreReadErrorStatus(error)); ready.delete(stage); emit(); onError?.(error);
+    },
+  ));
+  return () => { active = false; stops.forEach(stop => stop()); };
+}
+
 export function subscribeApplications(
   onUpdate: (apps: ScholarshipApplication[]) => void,
   onError?: (err: unknown) => void,
   onStatus?: (status: ApplicationReadStatus) => void,
   isAdmin = false,
 ): () => void {
-  const collectionName = isAdmin ? APPLICATIONS_COLLECTION : 'public_applications';
+  if (!isAdmin) { onUpdate([]); onStatus?.('permission-denied'); return () => {}; }
+  const collectionName = APPLICATIONS_COLLECTION;
   const appsRef = collection(db, collectionName);
 
+  let active = true;
+  let fallbackRevision = 0;
+  const restoreFallback = () => {
+    const localRevision = ++fallbackRevision;
+    const serverRevision = privateRosterRevision;
+    onUpdate(loadLocalApplications().filter(app => !DEMO_APP_IDS.has(app.id) && !pendingDeletedApplicationIds.has(normalizeApplicationId(app.id))));
+    void loadApplicationsWithFallback().then(rows => {
+      if (active && localRevision === fallbackRevision && serverRevision === privateRosterRevision) {
+        onUpdate(rows.filter(app => !DEMO_APP_IDS.has(app.id) && !pendingDeletedApplicationIds.has(normalizeApplicationId(app.id))));
+      }
+    }).catch(() => {});
+  };
   // Set up real-time listener with proper error callback as required by skill
   const unsubscribe = onSnapshot(
     appsRef,
     { includeMetadataChanges: true },
     (snapshot) => {
+      if (!active) return;
       if (snapshot.metadata.hasPendingWrites) return;
       if (snapshot.metadata.fromCache) {
         onStatus?.('cache');
         // A partial client cache must not replace the administrator's complete
         // last server-confirmed register.
         if (isAdmin) {
-          onUpdate(loadLocalApplications().filter((a) => !DEMO_APP_IDS.has(a.id)));
+          restoreFallback();
           return;
         }
       }
+      ++fallbackRevision; ++privateRosterRevision;
       const remoteApps: ScholarshipApplication[] = [];
       const snapshotIds = new Set<string>();
 
@@ -136,7 +203,7 @@ export function subscribeApplications(
 
       // Sort by createdAt descending
       remoteApps.sort((a, b) => {
-        return new Date(b.createdAt || '').getTime() - new Date(a.createdAt || '').getTime();
+        return parseDateTimestamp(b.createdAt) - parseDateTimestamp(a.createdAt);
       });
 
       // Only authenticated administrators cache the full applicant records.
@@ -144,7 +211,7 @@ export function subscribeApplications(
         try {
           const filtered = remoteApps.filter((a) => !DEMO_APP_IDS.has(a.id));
           safeSetApplicationsLocalStorage(filtered);
-          saveAppsIndexedDB(filtered).catch(() => {});
+          replaceAppsIndexedDB(filtered).catch(() => {});
         } catch {
           // ignore
         }
@@ -156,25 +223,60 @@ export function subscribeApplications(
       }
     },
     (error) => {
+      if (!active) return;
       handleFirestoreError(error, OperationType.GET, collectionName);
       onStatus?.(firestoreReadErrorStatus(error));
       if (onError) onError(error);
       // Never fall back to full private records for a public visitor.
-      onUpdate(isAdmin ? loadLocalApplications().filter((a) => !DEMO_APP_IDS.has(a.id)) : []);
+      restoreFallback();
     }
   );
 
-  return unsubscribe;
+  return () => { active = false; unsubscribe(); };
 }
 
 /**
  * Clear all applications via Cloud Function callable
  */
-export async function clearAllApplicationsOnline(): Promise<void> {
-  await httpsCallable(functions, 'clearApplications')({});
-  safeSetApplicationsLocalStorage([]);
-  await clearAppsIndexedDB();
-  localStorage.removeItem('nu_socsci_scholarship_draft_2569');
+export async function previewClearApplicationsOnline(academicYear: string): Promise<ClearApplicationsPreview> {
+  const response = await httpsCallable(functions, 'clearApplications')({mode:'preview',academicYear});
+  const preview = response.data as ClearApplicationsPreview;
+  if (!preview || !/^[0-9a-f-]{36}$/.test(preview.operationId) || preview.academicYear !== academicYear || !Number.isSafeInteger(preview.count) || preview.count < 0 || typeof preview.confirmation !== 'string' || !Number.isFinite(preview.expiresAt)) throw new Error('ยังยืนยันจำนวนใบสมัครจากระบบไม่ได้');
+  return preview;
+}
+
+export async function clearAllApplicationsOnline(preview: ClearApplicationsPreview, confirmation: string): Promise<ClearApplicationsResult> {
+  if (!preview || confirmation !== preview.confirmation) throw new Error('ต้องตรวจสอบปีและพิมพ์ข้อความยืนยันให้ตรงก่อนลบ');
+  const generation = privateCacheGeneration();
+  for (let attempt=0;attempt<100;attempt++) {
+    const response = await httpsCallable(functions, 'clearApplications')({mode:'confirm',operationId:preview.operationId,confirmation});
+    const result = response.data as ClearApplicationsResult;
+    if (!result || result.operationId !== preview.operationId || result.academicYear !== preview.academicYear || result.count !== preview.count || !Number.isSafeInteger(result.deleted) || !Number.isSafeInteger(result.skipped) || result.deleted < 0 || result.skipped < 0 || result.deleted+result.skipped > preview.count || !['running','complete'].includes(result.status)) throw new Error('ยังยืนยันผลการลบจากระบบไม่ได้ กรุณาลองยืนยันรายการเดิมอีกครั้ง');
+    if (result.status !== 'complete') continue;
+    if (result.deleted+result.skipped !== preview.count) throw new Error('ระบบยังดำเนินการรายการนี้ไม่ครบ กรุณาตรวจสอบอีกครั้ง');
+    if (!isPrivateCacheAuthorized() || generation !== privateCacheGeneration()) return result;
+    const revision = ++privateRosterRevision;
+    let survivors: ScholarshipApplication[] = [];
+    try {
+      const snapshot = await getDocsFromServer(collection(db, APPLICATIONS_COLLECTION));
+      snapshot.forEach(row => {
+        const data = row.data() as ScholarshipApplication;
+        const id = normalizeApplicationId(row.id);
+        if (!DEMO_APP_IDS.has(id)) survivors.push({...data,id});
+      });
+    } catch (error) {
+      // The frozen server cohort can skip recreated rows and exclude new rows.
+      // Without a fresh register we cannot infer which cached generations died.
+      // Invalidate both stores and let the restarted listener refill them.
+      console.warn('Server clear confirmed; refreshing local register failed:', error);
+    }
+    if (isPrivateCacheAuthorized() && generation === privateCacheGeneration() && revision === privateRosterRevision) {
+      safeSetApplicationsLocalStorage(survivors);
+      await replaceAppsIndexedDB(survivors);
+    }
+    return result;
+  }
+  throw new Error('รายการลบยังดำเนินการอยู่ กรุณาลองยืนยันรายการเดิมอีกครั้ง');
 }
 
 /**
@@ -194,7 +296,6 @@ export async function submitApplicationOnline(app: ScholarshipApplication): Prom
   if (!saved || saved.submissionToken !== app.submissionToken || saved.studentId !== app.studentId) {
     throw new Error('ยังยืนยันการบันทึกไม่ได้ กรุณาลองส่งอีกครั้งด้วยเลขใบสมัครเดิม');
   }
-  saveLocalApplication(saved);
   return saved;
 }
 
@@ -235,8 +336,9 @@ export async function deleteApplicationOnline(appId: string, studentId?: string)
   }
 }
 
-export async function lookupApplicationStatus(query: string): Promise<ScholarshipApplication | null> {
-  const result = await httpsCallable<{ query: string }, { application: ScholarshipApplication | null }>(functions, 'getApplicationStatus')({ query });
+export async function lookupApplicationStatus(query: string, academicYear?: string): Promise<ApplicationStatusResult | null> {
+  const input = academicYear ? { query, academicYear } : { query };
+  const result = await httpsCallable<{ query: string; academicYear?: string }, { application: ApplicationStatusResult | null }>(functions, 'getApplicationStatus')(input);
   return result.data.application;
 }
 
@@ -256,6 +358,7 @@ export function subscribeTimelineConfig(
 
   const unsubscribe = onSnapshot(
     docRef,
+    { includeMetadataChanges: true },
     (snapshot) => {
       if (snapshot.metadata.hasPendingWrites) return;
       if (snapshot.metadata.fromCache) { onStatus?.('cache'); return; }
@@ -285,14 +388,10 @@ export function subscribeTimelineConfig(
 /**
  * Save timeline configuration to Firestore and LocalStorage
  */
-export async function saveTimelineConfigOnline(config: TimelineConfig): Promise<void> {
-  const normalized = normalizeTimelineConfig(config);
-  const docRef = doc(db, TIMELINE_COLLECTION, TIMELINE_DOC_ID);
-  const updated: TimelineConfig = {
-    ...normalized,
-    lastUpdatedAt: new Date().toLocaleString('th-TH'),
-    lastUpdatedBy: config.lastUpdatedBy || 'ผู้ดูแลระบบ (Admin)',
-  };
-  await setDoc(docRef, sanitizeForFirestore(updated), { merge: true });
-  saveLocalTimelineConfig(normalized);
+export async function saveTimelineConfigOnline(config: TimelineConfig): Promise<TimelineConfig> {
+  const response = await httpsCallable(functions, 'saveTimelineConfig')({ config: sanitizeForFirestore(config), ...(config.version === undefined ? {} : {expectedVersion: config.version}) });
+  const saved = (response.data as {config?: TimelineConfig})?.config;
+  if (!saved || typeof saved.version !== 'string' || typeof saved.lastUpdatedAt !== 'string') throw new Error('ยังยืนยันการบันทึกกำหนดการไม่ได้');
+  saveLocalTimelineConfig(saved);
+  return saved;
 }

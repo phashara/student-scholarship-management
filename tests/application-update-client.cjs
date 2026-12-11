@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const {stripTypeScriptTypes}=require('node:module');
 const fields=require('../functions/lib/applicationFields.js');
-function load(file,names,globals={}){const source=stripTypeScriptTypes(fs.readFileSync(file,'utf8')).replace(/import[\s\S]*?from ['"][^'"]+['"];?/g,'').replace(/export /g,'');return vm.runInNewContext(source+'\n({'+names.join(',')+'})',{console,...fields,...globals})}
+function load(file,names,globals={}){const source=stripTypeScriptTypes(fs.readFileSync(file,'utf8')).replace(/import[\s\S]*?from ['"][^'"]+['"];?/g,'').replace(/export /g,'');return vm.runInNewContext(source+'\n({'+names.join(',')+'})',{console,parseDateTimestamp:require('../functions/lib/dateParsing.js').parseScholarshipDate,...fields,...require('../functions/lib/departments.js'),...globals})}
 function policy(){return load('src/utils/applicationUpdate.ts',['buildApplicationUpdate'])}
 const base=()=>({id:'FSS-2569-001',studentId:'12345678',academicYear:'2569',createdAt:'2026-12-01',updatedAt:'2026-12-01',status:'awarded',fullName:'Synthetic Applicant',department:'Historical department',awardedAmount:10000,finalRank:1,reviewerNotes:'original'});
 const plain=value=>JSON.parse(JSON.stringify(value));
@@ -43,7 +43,7 @@ test('cache failure after confirmed server write still returns the acknowledged 
 
 test('real acknowledged cache preserves year identity, server timestamps and newer listener snapshots',()=>{
  let records=[{...base(),id:'FSS-2568-001',academicYear:'2568',reviewerNotes:'old year'},{...base(),reviewerNotes:'current year'}];
- const api=load('src/data/scholarshipData.ts',['saveApplication'],{STORAGE_KEY:'test',DRAFT_STORAGE_KEY:'draft-test',localStorage:{getItem:()=>JSON.stringify(records)},safeSetApplicationsLocalStorage:apps=>{records=plain(apps)},saveAppIndexedDB:async()=>{}});
+ const api=load('src/data/scholarshipData.ts',['saveApplication'],{STORAGE_KEY:'test',DRAFT_STORAGE_KEY:'draft-test',canReadPrivateLocalCache:()=>true,isPrivateCacheAuthorized:()=>true,localStorage:{getItem:()=>JSON.stringify(records)},safeSetApplicationsLocalStorage:apps=>{records=plain(apps)},saveAppIndexedDB:async()=>{}});
  const acknowledged={...base(),reviewerNotes:undefined,updatedAt:'2026-12-09T05:00:00.000Z'};delete acknowledged.reviewerNotes;
  api.saveApplication(acknowledged,{serverConfirmed:true});
  assert.deepEqual(records.map(a=>a.id),['FSS-2568-001','FSS-2569-001']);assert.equal(records[0].reviewerNotes,'old year');assert.equal(records[1].updatedAt,acknowledged.updatedAt);assert.equal(Object.hasOwn(records[1],'reviewerNotes'),false);

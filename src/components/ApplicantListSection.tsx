@@ -1,3 +1,4 @@
+import { canonicalDepartment, OFFICIAL_DEPARTMENTS } from '../../functions/src/departments';
 import React, { useMemo, useState } from 'react';
 import {
   Users,
@@ -15,12 +16,13 @@ import {
   Award,
   Trash2,
 } from 'lucide-react';
-import { ScholarshipApplication, TimelineConfig } from '../types';
+import { ScholarshipApplication, TimelineConfig, ApplicationListRecord } from '../types';
+import { publicStageRows } from '../utils/publicationView';
 import { formatThaiDateTime } from '../utils/dateUtils';
 import { DeleteApplicantModal } from './DeleteApplicantModal';
 
 interface ApplicantListSectionProps {
-  applications: ScholarshipApplication[];
+  applications: ApplicationListRecord[];
   onRefresh?: () => void;
   timelineConfig?: TimelineConfig;
   isAdminLoggedIn?: boolean;
@@ -41,15 +43,13 @@ export const ApplicantListSection: React.FC<ApplicantListSectionProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<ScholarshipApplication | null>(null);
 
   const academicYear = timelineConfig?.academicYear || '2569';
+  const visibleApplications = useMemo(() => {
+    if (isAdminLoggedIn) return applications;
+    const rows = [...publicStageRows(applications, timelineConfig, 'interview'), ...publicStageRows(applications, timelineConfig, 'awards')];
+    return [...new Map(rows.map(row => [row.id, row])).values()];
+  }, [applications, isAdminLoggedIn, timelineConfig?.academicYear, timelineConfig?.systemPhase]);
 
-  const departments = [
-    'ทั้งหมด',
-    'ภาควิชาจิตวิทยา',
-    'ภาควิชาประวัติศาสตร์',
-    'ภาควิชารัฐศาสตร์และรัฐประศาสนศาสตร์',
-    'ภาควิชาสังคมวิทยาและมานุษยวิทยา',
-    'สถานประชาคมอาเซียนศึกษา',
-  ];
+  const departments = ['ทั้งหมด', ...OFFICIAL_DEPARTMENTS];
 
   const studyYears = [
     'ทั้งหมด',
@@ -61,7 +61,7 @@ export const ApplicantListSection: React.FC<ApplicantListSectionProps> = ({
 
   // Filtered applications
   const filteredApps = useMemo(() => {
-    return applications.filter((app) => {
+    return visibleApplications.filter((app) => {
       // Search query (Student ID or Name or Department)
       const q = searchQuery.trim().toLowerCase();
       const matchSearch =
@@ -80,21 +80,21 @@ export const ApplicantListSection: React.FC<ApplicantListSectionProps> = ({
       const matchDept =
         selectedDept === 'all' ||
         selectedDept === 'ทั้งหมด' ||
-        app.department === selectedDept;
+        canonicalDepartment(app.department) === canonicalDepartment(selectedDept);
 
       return matchSearch && matchYear && matchDept;
     });
-  }, [applications, searchQuery, selectedYear, selectedDept]);
+  }, [visibleApplications, searchQuery, selectedYear, selectedDept]);
 
   // Statistics
   const stats = useMemo(() => {
-    const total = applications.length;
-    const year1 = applications.filter((a) => a.studyYear?.includes('1')).length;
-    const year2 = applications.filter((a) => a.studyYear?.includes('2')).length;
-    const year3 = applications.filter((a) => a.studyYear?.includes('3')).length;
-    const year4 = applications.filter((a) => a.studyYear?.includes('4')).length;
+    const total = visibleApplications.length;
+    const year1 = visibleApplications.filter((a) => a.studyYear?.includes('1')).length;
+    const year2 = visibleApplications.filter((a) => a.studyYear?.includes('2')).length;
+    const year3 = visibleApplications.filter((a) => a.studyYear?.includes('3')).length;
+    const year4 = visibleApplications.filter((a) => a.studyYear?.includes('4')).length;
     return { total, year1, year2, year3, year4 };
-  }, [applications]);
+  }, [visibleApplications]);
 
   const handleRefreshClick = () => {
     if (!onRefresh) return;
@@ -256,7 +256,7 @@ export const ApplicantListSection: React.FC<ApplicantListSectionProps> = ({
 
         <div className="flex items-center justify-between text-xs text-[#8E8E93] px-1 pt-1">
           <span>
-            แสดงรายชื่อ {filteredApps.length} จากทั้งหมด {applications.length} คน
+            แสดงรายชื่อ {filteredApps.length} จากทั้งหมด {visibleApplications.length} คน
           </span>
           {searchQuery && (
             <span className="text-[#007AFF] font-medium">
@@ -348,7 +348,7 @@ export const ApplicantListSection: React.FC<ApplicantListSectionProps> = ({
                         <td className="py-4 px-4 text-center">
                           <button
                             type="button"
-                            onClick={() => setDeleteTarget(app)}
+                            onClick={() => setDeleteTarget(app as ScholarshipApplication)}
                             className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#FF3B30] hover:bg-[#FF3B30]/10 rounded-full transition-colors cursor-pointer"
                             title="ลบข้อมูลผู้สมัครรายนี้ (เฉพาะผู้ดูแลระบบ)"
                           >

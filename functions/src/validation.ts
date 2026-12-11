@@ -14,6 +14,15 @@ const submissionFields = new Set([
   'reasonForApplying', 'scholarshipFundUsagePlan',
 ]);
 
+// A public retry acknowledges only applicant-supplied fields. Review fields,
+// future private metadata and staff update times must never cross this boundary.
+export function submissionReceipt(saved: Record<string, unknown>, id: string): Record<string, unknown> {
+  return {
+    ...Object.fromEntries(Object.entries(saved).filter(([key]) => submissionFields.has(key))),
+    id, status: 'submitted', updatedAt: saved.createdAt,
+  };
+}
+
 export const requiredStrings: Record<string, number> = {
   id: 64, submissionToken: 96, createdAt: 64, updatedAt: 64, academicYear: 10,
   fullName: 200, studentId: 30, department: 100, studyYear: 50, phone: 30,
@@ -77,6 +86,7 @@ export function validateApplication(value: unknown): asserts value is Record<str
     const field = app[key];
     if (field !== undefined && (typeof field !== 'string' || field.length > max)) invalid(`ข้อมูล ${key} ไม่ถูกต้อง`);
   }
+  if (!/^[0-9]{8,12}$/.test(app.studentId as string)) invalid('รหัสนิสิตต้องเป็นตัวเลข 8–12 หลัก');
   if (!/^[0-9]{4,10}$/.test(app.academicYear as string)) invalid('ปีการศึกษาไม่ถูกต้อง');
   if (app.id !== `FSS-${app.academicYear}-${app.submissionToken}` || !/^FSS-[0-9]{4,10}-[0-9a-f-]{36}$/.test(app.id as string)) {
     invalid('เลขที่ใบสมัครไม่ถูกต้อง');

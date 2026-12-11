@@ -1,3 +1,4 @@
+import { printDocument } from '../utils/printDocument';
 import React, { useEffect, useState } from 'react';
 import {
   Award,
@@ -152,62 +153,46 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
   const [printNotice, setPrintNotice] = useState<string | null>(null);
   const [viewingDoc, setViewingDoc] = useState<{ doc: AttachedDoc; title: string } | null>(null);
 
+  const [preparedPdfSources,setPreparedPdfSources] = useState<{id:string;transcript?:string;income?:string}|null>(null);
+
   // Rendered PDF pages for direct in-slip multi-page viewing and unified print
   const [transcriptPages, setTranscriptPages] = useState<RenderedPdfPage[]>([]);
   const [incomePages, setIncomePages] = useState<RenderedPdfPage[]>([]);
   const [isLoadingPdfPages, setIsLoadingPdfPages] = useState<boolean>(false);
 
-  if (!application) return null;
-
   const isIncomeDocImage =
-    application.incomeCertificateDoc?.fileType?.startsWith('image/') ||
-    application.incomeCertificateDoc?.dataUrl?.startsWith('data:image/');
+    application?.incomeCertificateDoc?.fileType?.startsWith('image/') ||
+    application?.incomeCertificateDoc?.dataUrl?.startsWith('data:image/');
 
   const isTranscriptDocImage =
-    application.academicTranscriptDoc?.fileType?.startsWith('image/') ||
-    application.academicTranscriptDoc?.dataUrl?.startsWith('data:image/');
+    application?.academicTranscriptDoc?.fileType?.startsWith('image/') ||
+    application?.academicTranscriptDoc?.dataUrl?.startsWith('data:image/');
 
-  // Convert attached PDF documents to rendered high-res pages so they print natively with the slip
+  const transcriptPdf = !isTranscriptDocImage ? application?.academicTranscriptDoc?.dataUrl : undefined;
+  const incomePdf = !isIncomeDocImage ? application?.incomeCertificateDoc?.dataUrl : undefined;
+  const pdfReady = (!transcriptPdf && !incomePdf) || (preparedPdfSources?.id === application?.id && preparedPdfSources?.transcript === transcriptPdf && preparedPdfSources?.income === incomePdf);
   useEffect(() => {
-    let isMounted = true;
-    async function loadPdfPages() {
-      setIsLoadingPdfPages(true);
-      try {
-        if (application?.academicTranscriptDoc?.dataUrl && !isTranscriptDocImage) {
-          const pages = await renderPdfPages(application.academicTranscriptDoc.dataUrl, 8);
-          if (isMounted) setTranscriptPages(pages);
-        } else {
-          if (isMounted) setTranscriptPages([]);
-        }
+    let active=true;const controller=new AbortController();
+    setTranscriptPages([]);setIncomePages([]);setPreparedPdfSources(null);setPrintNotice(null);setViewingDoc(null);
+    if(!application){setIsLoadingPdfPages(false);return()=>controller.abort()}
+    setIsLoadingPdfPages(true);
+    Promise.all([
+      transcriptPdf ? renderPdfPages(transcriptPdf,Infinity,controller.signal) : Promise.resolve([]),
+      incomePdf ? renderPdfPages(incomePdf,Infinity,controller.signal) : Promise.resolve([]),
+    ]).then(([transcript,income])=>{
+      if(!active)return;
+      setTranscriptPages(transcript);setIncomePages(income);
+      if((transcriptPdf&&!transcript.length)||(incomePdf&&!income.length))setPrintNotice('ยังเตรียม PDF แนบไม่ครบ กรุณาเปิดไฟล์ต้นฉบับเพื่อตรวจสอบ แล้วเปิดใบสมัครใหม่อีกครั้ง');
+      else setPreparedPdfSources({id:application.id,transcript:transcriptPdf,income:incomePdf});
+    }).catch(()=>{if(active)setPrintNotice('เตรียมเอกสารแนบไม่สำเร็จ กรุณาลองเปิดใบสมัครใหม่')}).finally(()=>{if(active)setIsLoadingPdfPages(false)});
+    return()=>{active=false;controller.abort()};
+  },[application?.id,transcriptPdf,incomePdf]);
 
-        if (application?.incomeCertificateDoc?.dataUrl && !isIncomeDocImage) {
-          const pages = await renderPdfPages(application.incomeCertificateDoc.dataUrl, 8);
-          if (isMounted) setIncomePages(pages);
-        } else {
-          if (isMounted) setIncomePages([]);
-        }
-      } catch (err) {
-        console.warn('PDF rendering error:', err);
-      } finally {
-        if (isMounted) setIsLoadingPdfPages(false);
-      }
-    }
-
-    loadPdfPages();
-    return () => {
-      isMounted = false;
-    };
-  }, [
-    application?.id,
-    application?.academicTranscriptDoc?.dataUrl,
-    application?.incomeCertificateDoc?.dataUrl,
-    isTranscriptDocImage,
-    isIncomeDocImage,
-  ]);
+  if (!application) return null;
 
   // Direct PDF download saving directly to user's device with student name format
   const handleDownloadPdf = async () => {
-    if (isDownloadingPdf) return;
+    if (isDownloadingPdf || !pdfReady) return;
     setIsDownloadingPdf(true);
     setPrintNotice('กำลังแปลงเอกสารและดาวน์โหลดไฟล์ PDF ลงเครื่องของคุณ...');
     try {
@@ -216,61 +201,29 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
       if (success) {
         setPrintNotice(`ดาวน์โหลดไฟล์ "${fileName}" เรียบร้อยแล้ว`);
       } else {
-        // Fallback to print if canvas fails
-        handlePrint();
+        setPrintNotice('สร้างไฟล์ PDF ไม่สำเร็จ กรุณาลองใหม่หรือใช้ปุ่มสั่งพิมพ์');
       }
     } catch (err) {
       console.error('PDF download error:', err);
-      handlePrint();
+      setPrintNotice('สร้างไฟล์ PDF ไม่สำเร็จ กรุณาลองใหม่หรือใช้ปุ่มสั่งพิมพ์');
     } finally {
       setIsDownloadingPdf(false);
-      setTimeout(() => setPrintNotice(null), 4000);
     }
   };
 
   // Robust isolated iframe printing with refined, compact typography
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    if (!pdfReady) { setPrintNotice('กำลังเตรียมเอกสารแนบ กรุณารอสักครู่'); return; }
     const printContent = document.getElementById('printable-application-slip');
-    if (!printContent) {
-      window.print();
-      return;
-    }
-
-    const iframe = document.createElement('iframe');
-    iframe.id = 'print-slip-iframe';
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document;
-    if (!doc) {
-      window.print();
-      return;
-    }
-
-    // Collect all stylesheets from current document
-    const styleTags = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-      .map((el) => el.outerHTML)
-      .join('\n');
-
-    doc.open();
-    doc.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>ใบสมัครขอรับทุนการศึกษา_${application.studentId || ''}_${application.fullName || ''}</title>
-          <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <link rel="preconnect" href="https://fonts.googleapis.com">
-          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-          <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-          ${styleTags}
-          <style>
+    if (!printContent) { setPrintNotice('ไม่พบเอกสารสำหรับพิมพ์'); return; }
+    const styleTags = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(element=>element.outerHTML).join('\n');
+    try {
+      await printDocument({
+        title: `ใบสมัครขอรับทุนการศึกษา_${application.studentId || ''}_${application.fullName || ''}`,
+        html: `<div id="printable-application-slip" class="space-y-3.5 text-[8.5pt]">${printContent.innerHTML}</div>`,
+        styles: `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">${styleTags}<style>
             * {
               box-sizing: border-box;
               -webkit-print-color-adjust: exact !important;
@@ -328,32 +281,9 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
               margin-right: auto !important;
               page-break-inside: avoid !important;
             }
-          </style>
-        </head>
-        <body>
-          <div id="printable-application-slip" class="space-y-3.5 text-[8.5pt]">
-            ${printContent.innerHTML}
-          </div>
-        </body>
-      </html>
-    `);
-    doc.close();
-
-    setTimeout(() => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } catch (err) {
-        console.warn('Iframe print failed, falling back to window.print', err);
-        window.print();
-      } finally {
-        setTimeout(() => {
-          if (document.body.contains(iframe)) {
-            document.body.removeChild(iframe);
-          }
-        }, 5000);
-      }
-    }, 450);
+          </style>`,
+      });
+    } catch (error) { setPrintNotice(error instanceof Error ? error.message : 'เตรียมเอกสารพิมพ์ไม่สำเร็จ กรุณาลองใหม่'); }
   };
 
 
@@ -379,7 +309,7 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={handleDownloadPdf}
-              disabled={isDownloadingPdf}
+              disabled={isDownloadingPdf || !pdfReady}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#34C759] hover:bg-[#2db24f] text-white rounded-full transition-all active:scale-95 shadow-md shadow-[#34C759]/25 cursor-pointer disabled:opacity-50"
               title="ดาวน์โหลดเป็นไฟล์ PDF ทันที"
             >
@@ -397,6 +327,7 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
             </button>
             <button
               onClick={handlePrint}
+              disabled={isDownloadingPdf || !pdfReady}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#007AFF] hover:bg-[#0066d6] text-white rounded-full transition-all active:scale-95 shadow-md shadow-[#007AFF]/25 cursor-pointer"
               title="สั่งพิมพ์ผ่านเครื่องพิมพ์ (Print Dialog)"
             >
@@ -768,7 +699,7 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
                   </div>
                 </div>
 
-                {application.academicTranscriptDoc?.dataUrl && (
+                {application?.academicTranscriptDoc?.dataUrl && (
                   <div className="print:hidden flex items-center gap-1.5">
                     <button
                       type="button"
@@ -897,7 +828,7 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
                   </div>
                 </div>
 
-                {application.incomeCertificateDoc?.dataUrl && (
+                {application?.incomeCertificateDoc?.dataUrl && (
                   <div className="print:hidden flex items-center gap-1.5">
                     <button
                       type="button"
@@ -1028,7 +959,7 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
             )}
             <button
               onClick={handleDownloadPdf}
-              disabled={isDownloadingPdf}
+              disabled={isDownloadingPdf || !pdfReady}
               className="px-5 py-2.5 rounded-full text-xs font-bold bg-[#34C759] hover:bg-[#2db24f] text-white transition-all active:scale-95 cursor-pointer shadow-md shadow-[#34C759]/25 flex items-center gap-1.5 disabled:opacity-50"
               title="ดาวน์โหลดเป็นไฟล์ PDF ทันที"
             >
@@ -1046,6 +977,7 @@ export const ApplicationSlipModal: React.FC<ApplicationSlipModalProps> = ({
             </button>
             <button
               onClick={handlePrint}
+              disabled={isDownloadingPdf || !pdfReady}
               className="px-5 py-2.5 rounded-full text-xs font-bold bg-[#007AFF] hover:bg-[#0066d6] text-white transition-all active:scale-95 cursor-pointer shadow-md shadow-[#007AFF]/25 flex items-center gap-1.5"
               title="สั่งพิมพ์ผ่านเครื่องพิมพ์ (Print Dialog)"
             >

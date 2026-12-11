@@ -32,21 +32,21 @@ import { ScoringCriteriaModal } from './components/ScoringCriteriaModal';
 import { StatusTracker } from './components/StatusTracker';
 import { TimelineSection } from './components/TimelineSection';
 import { ApplicationClosedNotice } from './components/ApplicationClosedNotice';
-import { clearAllApplications, loadApplications, loadTimelineConfig } from './data/scholarshipData';
+import { loadApplications, loadApplicationsWithFallback, loadTimelineConfig } from './data/scholarshipData';
 import {
   clearAllApplicationsOnline,
   deleteApplicationOnline,
   saveTimelineConfigOnline,
   subscribeApplications,
+  subscribePublicApplications,
   subscribeTimelineConfig,
   firestoreReadErrorStatus,
   ApplicationReadStatus,
   ReadFailureStatus,
-  backfillPublicApplicationsOnce,
   lookupApplicationStatus,
 } from './services/firebaseService';
-import { clearAppsIndexedDB, safeSetApplicationsLocalStorage } from './utils/offlineStorage';
-import { ScholarshipApplication, TimelineConfig } from './types';
+import { revokePrivateCacheAccess, setPrivateCacheUser } from './utils/offlineStorage';
+import { ScholarshipApplication, TimelineConfig, PublishedApplication } from './types';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'form' | 'timeline' | 'announcements' | 'status' | 'applicants' | 'admin'>(() => {
@@ -54,6 +54,8 @@ export default function App() {
     return initialConfig.systemPhase === 'open' ? 'form' : 'announcements';
   });
   const [applications, setApplications] = useState<ScholarshipApplication[]>([]);
+  const [publishedApplications, setPublishedApplications] = useState<PublishedApplication[]>([]);
+  const [timelineIsCurrent, setTimelineIsCurrent] = useState(false);
   const [timelineConfig, setTimelineConfig] = useState<TimelineConfig>(loadTimelineConfig);
   const [selectedApplication, setSelectedApplication] = useState<ScholarshipApplication | null>(null);
   const [trackingInitialQuery, setTrackingInitialQuery] = useState<string>('');
@@ -62,68 +64,62 @@ export default function App() {
   const [timelineError, setTimelineError] = useState<ReadFailureStatus | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const lastRefresh = useRef(0);
+  const authGenerationRef = useRef(0);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [isAdminLoginModalOpen, setIsAdminLoginModalOpen] = useState<boolean>(false);
-  const needsApplications = ['announcements', 'status', 'applicants', 'admin'].includes(activeTab);
+  const needsApplications = ['announcements', 'applicants'].includes(activeTab) || (activeTab === 'admin' && isAdminLoggedIn);
+  const visibleApplications = isAdminLoggedIn ? applications : publishedApplications;
   const hasReadError = ['quota-exceeded', 'permission-denied', 'unavailable', 'error'].includes(applicationReadStatus);
   const quotaExceeded = applicationReadStatus === 'quota-exceeded';
   const applicationsAreCurrent = applicationReadStatus === 'server';
 
   useEffect(() => {
-    let authGeneration = 0;
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      const generation = ++authGeneration;
-      // Revoke the previous view immediately while the new user's claims load.
-      setIsAdminLoggedIn(false);
-      setApplications([]);
-      if (!user || !user.emailVerified) {
-        setIsAdminLoggedIn(false);
-        safeSetApplicationsLocalStorage([]);
-        clearAppsIndexedDB().catch(() => {});
-        setApplications([]);
-        return;
-      }
+      const generation = ++authGenerationRef.current;
+      revokePrivateCacheAccess();
+      setIsAdminLoggedIn(false); setApplications([]); setSelectedApplication(null);
+      if (!user || !user.emailVerified) { await setPrivateCacheUser(null); return; }
       try {
         const tokenResult = await user.getIdTokenResult();
-        if (generation !== authGeneration) return;
-        const isAuthorized = tokenResult.claims.admin === true;
-        setIsAdminLoggedIn(isAuthorized);
-        if (isAuthorized) {
-          setApplications(loadApplications());
-          backfillPublicApplicationsOnce().catch((error) => console.warn('Public roster setup deferred:', error));
-        } else {
-          safeSetApplicationsLocalStorage([]);
-          clearAppsIndexedDB().catch(() => {});
-          setApplications([]);
-        }
+        if (generation !== authGenerationRef.current) return;
+        if (tokenResult.claims.admin !== true) { await setPrivateCacheUser(null); return; }
+        await setPrivateCacheUser(user.uid);
+        if (generation !== authGenerationRef.current) return;
+        const cached = await loadApplicationsWithFallback();
+        if (generation !== authGenerationRef.current) return;
+        setApplications(cached); setIsAdminLoggedIn(true);
       } catch {
-        if (generation !== authGeneration) return;
-        setIsAdminLoggedIn(false);
-        setApplications([]);
+        if (generation !== authGenerationRef.current) return;
+        await setPrivateCacheUser(null);
+        if (generation !== authGenerationRef.current) return;
+        setIsAdminLoggedIn(false); setApplications([]); setSelectedApplication(null);
       }
     });
     setTimelineConfig(loadTimelineConfig());
     return () => {
-      ++authGeneration;
+      ++authGenerationRef.current;
+      revokePrivateCacheAccess();
       unsubscribeAuth();
     };
   }, []);
 
   useEffect(() => {
+    if (!needsApplications) { setPublishedApplications([]); setApplicationReadStatus('idle'); return; }
     setApplicationReadStatus('loading');
-    const unsubscribeApps = subscribeApplications(
-      setApplications,
-      undefined,
-      setApplicationReadStatus,
-      isAdminLoggedIn,
-    );
-    return unsubscribeApps;
-  }, [refreshVersion, isAdminLoggedIn]);
+    if (isAdminLoggedIn) {
+      const unsubscribeApps = subscribeApplications(setApplications, undefined, setApplicationReadStatus, true);
+      return unsubscribeApps;
+    }
+    setApplications([]);
+    if (!timelineIsCurrent) { setPublishedApplications([]); return; }
+    return subscribePublicApplications(timelineConfig, setPublishedApplications, undefined, setApplicationReadStatus);
+  }, [refreshVersion, isAdminLoggedIn, needsApplications, timelineIsCurrent, timelineConfig.academicYear, timelineConfig.systemPhase]);
 
   useEffect(() => {
     const unsubscribeTimeline = subscribeTimelineConfig((remoteConfig) => {
       setTimelineConfig(remoteConfig);
-    }, (error) => setTimelineError(firestoreReadErrorStatus(error)), (status) => {
+    }, (error) => { setTimelineIsCurrent(false); setTimelineError(firestoreReadErrorStatus(error)); }, (status) => {
+      setTimelineIsCurrent(status === 'server');
       if (status === 'server') setTimelineError(null);
     });
     return unsubscribeTimeline;
@@ -146,14 +142,14 @@ export default function App() {
     ));
   };
 
-  const handleClearAllApplications = async () => {
-    await clearAllApplicationsOnline();
-    setApplications(loadApplications());
+  const handleClearAllApplications = async (preview: import('./types').ClearApplicationsPreview, confirmation: string) => {
+    await clearAllApplicationsOnline(preview, confirmation);
+    setRefreshVersion(version => version + 1);
   };
 
   const handleUpdateTimelineConfig = async (newConfig: TimelineConfig) => {
-    setTimelineConfig(newConfig);
-    await saveTimelineConfigOnline(newConfig);
+    const saved = await saveTimelineConfigOnline(newConfig);
+    setTimelineConfig(saved);
   };
 
   const handleApplicationSubmitted = (newApp: ScholarshipApplication) => {
@@ -176,14 +172,12 @@ export default function App() {
   };
 
   const handleAdminLogout = async () => {
-    await signOut(auth);
-    setIsAdminLoggedIn(false);
-    safeSetApplicationsLocalStorage([]);
-    clearAppsIndexedDB().catch(() => {});
-    setApplications([]);
-    if (activeTab === 'admin') {
-      setActiveTab('form');
-    }
+    ++authGenerationRef.current;
+    revokePrivateCacheAccess();
+    setIsAdminLoggedIn(false); setApplications([]); setSelectedApplication(null);
+    const clearing = setPrivateCacheUser(null);
+    try { await signOut(auth); } finally { await clearing; }
+    if (activeTab === 'admin') setActiveTab('form');
   };
 
   return (
@@ -256,7 +250,7 @@ export default function App() {
 
         {activeTab === 'announcements' && (
           <AnnouncementsSection
-            applications={applications}
+            applications={visibleApplications}
             timelineConfig={timelineConfig}
             onViewApplication={(app) => setSelectedApplication(app)}
             isAdminLoggedIn={isAdminLoggedIn}
@@ -275,7 +269,7 @@ export default function App() {
 
         {activeTab === 'applicants' && (
           <ApplicantListSection
-            applications={applications}
+            applications={visibleApplications}
             onRefresh={refreshApplications}
             timelineConfig={timelineConfig}
             isAdminLoggedIn={isAdminLoggedIn}

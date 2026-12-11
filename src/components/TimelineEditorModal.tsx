@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -24,11 +24,11 @@ import {
   X,
 } from 'lucide-react';
 import { AnnouncementItem, TimelineConfig } from '../types';
-import { resetTimelineConfig } from '../data/scholarshipData';
+import { DEFAULT_TIMELINE_CONFIG } from '../data/scholarshipData';
 
 interface TimelineEditorModalProps {
   initialConfig: TimelineConfig;
-  onSave: (config: TimelineConfig) => void;
+  onSave: (config: TimelineConfig) => Promise<void>;
   onClose: () => void;
 }
 
@@ -50,6 +50,9 @@ export const TimelineEditorModal: React.FC<TimelineEditorModalProps> = ({
   const [activeTab, setActiveTab] = useState<'steps' | 'banner' | 'requirements'>('steps');
   const [config, setConfig] = useState<TimelineConfig>(() => JSON.parse(JSON.stringify(initialConfig)));
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const showNotice = (msg: string) => {
@@ -156,7 +159,7 @@ export const TimelineEditorModal: React.FC<TimelineEditorModalProps> = ({
 
   // Reset to default
   const handleResetToDefault = () => {
-    const restored = resetTimelineConfig();
+    const restored = {...DEFAULT_TIMELINE_CONFIG, version: config.version};
     setConfig(JSON.parse(JSON.stringify(restored)));
     showNotice('คืนค่ากำหนดการเริ่มต้นเรียบร้อยแล้ว กรุณากด "บันทึกข้อมูลกำหนดการ"');
   };
@@ -178,6 +181,7 @@ export const TimelineEditorModal: React.FC<TimelineEditorModalProps> = ({
       return {
         ...prev,
         academicYear: nextYr,
+        systemPhase: 'closed_screening',
         heroTitle: `เปิดรับสมัครทุนการศึกษา ประจำปีการศึกษา ${nextYr}`,
         criticalNotice: {
           ...prev.criticalNotice,
@@ -191,17 +195,18 @@ export const TimelineEditorModal: React.FC<TimelineEditorModalProps> = ({
   };
 
   // Save handler
-  const handleSave = () => {
-    onSave(config);
-    setSavedSuccess(true);
-    setTimeout(() => {
-      onClose();
-    }, 600);
+  const handleSave = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true; setIsSaving(true); setSaveError(null);
+    try { await onSave(config); setSavedSuccess(true); onClose(); }
+    catch (error) { setSaveError(error instanceof Error ? error.message : 'บันทึกกำหนดการไม่สำเร็จ กรุณาลองอีกครั้ง'); }
+    finally { savingRef.current = false; setIsSaving(false); }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
       <div className="relative w-full max-w-4xl bg-white rounded-[28px] shadow-2xl border border-black/[0.08] flex flex-col max-h-[92vh] overflow-hidden">
+        {saveError && <div role="alert" className="bg-red-50 text-red-700 px-5 py-3 text-sm">{saveError}</div>}
         {/* Banner Notice */}
         {bannerNotice && (
           <div className="bg-[#007AFF] text-white text-xs px-4 py-2 font-medium flex items-center justify-between animate-fadeIn">
@@ -738,11 +743,12 @@ export const TimelineEditorModal: React.FC<TimelineEditorModalProps> = ({
             <button
               type="button"
               onClick={handleSave}
+              disabled={isSaving}
               className={`inline-flex items-center gap-1.5 px-6 py-2 rounded-full text-xs font-bold text-white transition-all cursor-pointer shadow-md active:scale-95 ${
                 savedSuccess ? 'bg-[#34C759]' : 'bg-[#FF9500] hover:bg-[#e08500]'
               }`}
             >
-              {savedSuccess ? (
+              {isSaving ? <span>กำลังบันทึก...</span> : savedSuccess ? (
                 <>
                   <CheckCircle2 className="w-4 h-4" />
                   <span>บันทึกสำเร็จ!</span>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Award,
   Calendar,
@@ -18,7 +18,7 @@ import { ScholarshipSystemPhase, TimelineConfig } from '../types';
 
 interface LifecyclePhaseControlProps {
   timelineConfig: TimelineConfig;
-  onUpdateConfig: (updated: TimelineConfig) => void;
+  onUpdateConfig: (updated: TimelineConfig) => Promise<void>;
 }
 
 const PHASES: {
@@ -104,7 +104,17 @@ export const LifecyclePhaseControl: React.FC<LifecyclePhaseControlProps> = ({
   );
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const handleSelectPhase = (phaseId: ScholarshipSystemPhase) => {
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  const save = async (updated: TimelineConfig, message: string, closeNotice = false) => {
+    if (savingRef.current) return;
+    savingRef.current = true; setIsSaving(true); setSaveError(null); setFeedback(null);
+    try { await onUpdateConfig(updated); if (closeNotice) setIsEditingNotice(false); setFeedback(message); }
+    catch (error) { setSaveError(error instanceof Error ? error.message : 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง'); }
+    finally { savingRef.current = false; setIsSaving(false); }
+  };
+  const handleSelectPhase = async (phaseId: ScholarshipSystemPhase) => {
     if (phaseId === currentPhase) return;
     const phaseObj = PHASES.find((p) => p.id === phaseId);
     const updated: TimelineConfig = {
@@ -113,12 +123,10 @@ export const LifecyclePhaseControl: React.FC<LifecyclePhaseControlProps> = ({
       lastUpdatedAt: new Date().toLocaleString('th-TH'),
       lastUpdatedBy: 'ผู้ดูแลระบบ (Admin Phase Switch)',
     };
-    onUpdateConfig(updated);
-    setFeedback(`ปรับสถานะระบบเป็น "${phaseObj?.shortLabel}" เรียบร้อยแล้ว`);
-    setTimeout(() => setFeedback(null), 3000);
+    await save(updated, `ปรับสถานะระบบเป็น "${phaseObj?.shortLabel}" เรียบร้อยแล้ว`);
   };
 
-  const handleSaveNoticeText = () => {
+  const handleSaveNoticeText = async () => {
     const updated: TimelineConfig = {
       ...timelineConfig,
       closedNoticeTitle: noticeTitle.trim(),
@@ -126,16 +134,15 @@ export const LifecyclePhaseControl: React.FC<LifecyclePhaseControlProps> = ({
       lastUpdatedAt: new Date().toLocaleString('th-TH'),
       lastUpdatedBy: 'ผู้ดูแลระบบ (Admin Notice Edit)',
     };
-    onUpdateConfig(updated);
-    setIsEditingNotice(false);
-    setFeedback('บันทึกข้อความประกาศปิดรับสมัครเรียบร้อยแล้ว');
-    setTimeout(() => setFeedback(null), 3000);
+    await save(updated, 'บันทึกข้อความประกาศปิดรับสมัครเรียบร้อยแล้ว', true);
   };
 
   const currentObj = PHASES.find((p) => p.id === currentPhase) || PHASES[1];
 
   return (
     <div className="bg-white rounded-[26px] p-5 sm:p-6 border border-black/[0.06] shadow-xs space-y-4">
+      {saveError && <div role="alert" className="text-red-700 text-sm">{saveError}</div>}
+      {isSaving && <p role="status">กำลังบันทึก...</p>}
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-black/[0.05] pb-4">
         <div className="flex items-center gap-2.5">
@@ -174,6 +181,7 @@ export const LifecyclePhaseControl: React.FC<LifecyclePhaseControlProps> = ({
               key={phase.id}
               type="button"
               onClick={() => handleSelectPhase(phase.id)}
+              disabled={isSaving}
               className={`p-3.5 rounded-[20px] text-left border transition-all cursor-pointer relative flex flex-col justify-between ${
                 isSelected
                   ? `${phase.activeBg} ${phase.activeBorder} shadow-xs ring-2 ring-black/5`
@@ -266,6 +274,7 @@ export const LifecyclePhaseControl: React.FC<LifecyclePhaseControlProps> = ({
                 <button
                   type="button"
                   onClick={handleSaveNoticeText}
+                  disabled={isSaving}
                   className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />

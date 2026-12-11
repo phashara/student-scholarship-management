@@ -58,11 +58,11 @@ test('new submissions have UUID IDs and persist the retry ID', () => {
   assert.equal(policy.prepareSubmission(first, '2569').id, first.id);
   assert.notEqual(policy.prepareSubmission(first, '2570').id, first.id);
 });
-test('successful submission is cached only after server verification', async () => {
+test('successful student submission returns acknowledgement without persisting a private application cache', async () => {
   const x = server(), app = base();
   assert.equal((await x.submit(app)).id, app.id);
   assert.equal(x.writes(), 1);
-  assert.equal(x.cacheWrites(), 1);
+  assert.equal(x.cacheWrites(), 0);
 });
 test('same ID retry is idempotent and cannot overwrite original data', async () => {
   const x = server(), app = base();
@@ -180,4 +180,8 @@ test('PDF preprocessing rejects oversize files before reading them', async () =>
     FileReader: class { constructor() { throw Error('must not read an oversize file'); } },
   });
   await assert.rejects(processor.prepareAttachment({ type: 'application/pdf', size: 451 * 1024 }), /450 KB/);
+});
+
+test('server rejects student identifiers that cannot match status lookup or uniqueness records',()=>{
+ for(const studentId of [' 12345678','12345678 ','abcdefgh','1234','1234567890123'])assert.throws(()=>validateServerApplication({...base(),studentId}),/รหัสนิสิต/);
 });

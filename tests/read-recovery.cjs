@@ -10,7 +10,7 @@ function setup() {
   const states = [];
   const api = vm.runInNewContext(service + '\n({subscribeTimelineConfig,firestoreReadErrorStatus})', {
     db: {}, doc: () => ({}), getFunctions: () => ({}),
-    onSnapshot: (_ref, next, error) => { emit = next; fail = error; return () => {}; },
+    onSnapshot: (_ref, _options, next, error) => { emit = next; fail = error; return () => {}; },
     normalizeTimelineConfig: x => x, saveLocalTimelineConfig: () => {}, loadLocalTimelineConfig: () => ({}),
     setDoc: async () => { writes++; }, handleFirestoreError: () => {}, OperationType: { GET: 'get' },
   });
@@ -38,15 +38,13 @@ test('timeline errors do not mark server-confirmed roster as failed', () => {
   assert.equal(vm.runInNewContext(expression, { applicationReadStatus: 'server', timelineError: 'error' }), false);
 });
 test('status lookup errors are distinguished from a successful no-match response', async () => {
-  const component = fs.readFileSync('src/components/StatusTracker.tsx', 'utf8');
-  const handler = component.match(/  const handleSearch = async [\s\S]*?\n  };/)[0];
-  let matched = 'old', error = '';
-  const run = vm.runInNewContext(stripTypeScriptTypes(handler) + '\nhandleSearch', {
-    query: 'SYNTHETIC', setHasSearched: () => {}, setIsSearching: () => {},
-    setMatchedApp: x => { matched = x; }, setSearchError: x => { error = x; },
-    onLookup: async () => { throw Error('service unavailable'); },
-  });
-  await run({ preventDefault() {} });
-  assert.equal(matched, null); assert.ok(error.length > 0);
-  assert.match(component, /searchError\s*\?/);
+  const {React,Renderer,components,text}=require('./support/reactHarness.cjs');
+  const {Status}=components();let tree;
+  await React.act(async()=>{tree=Renderer.create(React.createElement(Status,{onLookup:async()=>{throw Error('service unavailable')}}))});
+  try {
+    await React.act(async()=>tree.root.findByType('input').props.onChange({target:{value:'SYNTHETIC'}}));
+    await React.act(async()=>tree.root.findByType('form').props.onSubmit({preventDefault(){}}));
+    assert.ok(tree.root.findAllByProps({role:'alert'}).some(node=>text(node).includes('ยังตรวจสอบสถานะกับระบบไม่ได้')));
+    assert.equal(text(tree.toJSON()).includes('ไม่พบใบสมัคร'),false);
+  } finally { await React.act(async()=>tree.unmount()); }
 });
