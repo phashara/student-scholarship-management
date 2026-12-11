@@ -6,14 +6,15 @@ import { buildThankYouSlipHtml, thankYouSlipRows } from '../utils/thankYouSlip';
 type Props = {
   result: SubmitDonationResult;
   fund: PublicFundSummary | undefined;
-  /** Needed for the transfer date, time and amount: the callable returns only
-   * the reference code and the amount in words. */
+  /** Only for what the record does not carry: the fund and the academic year.
+   * Every figure on the slip comes from `result`, so that an amended donation
+   * cannot be contradicted by a form the donor never reloaded. */
   input: DonationFormInput;
   onClose: () => void;
 };
 
-const bahtFromSatangText = (amount: string) =>
-  `${Number(amount.replace(/,/g, '')).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`;
+const bahtFromSatang = (satang: number) =>
+  `${(Number(satang || 0) / 100).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`;
 
 /**
  * The only thing the donor gets back.
@@ -34,11 +35,11 @@ export const ThankYouSlipModal: React.FC<Props> = ({ result, fund, input, onClos
   const slipData = {
     referenceCode: result.referenceCode,
     fundTitle: fund?.title || input.fundId,
-    donorDisplayName: input.donorDisplayName,
-    amountBahtText: bahtFromSatangText(input.amount),
+    donorDisplayName: result.donorDisplayName,
+    amountBahtText: bahtFromSatang(result.amountSatang),
     amountThaiText: result.amountThaiText,
-    transferDate: input.transferDate,
-    transferTime: input.transferTime,
+    transferDate: result.transferDate,
+    transferTime: result.transferTime,
     academicYear: input.academicYear,
     printedAt: new Date().toLocaleString('th-TH'),
   };

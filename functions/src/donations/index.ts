@@ -147,9 +147,15 @@ export const submitDonation = onCall(
     // After the commit, never before: a slip sitting in its final place for a
     // donation that failed to record would be a file nobody can account for.
     // A replay (created === false) must not re-upload over the stored slip.
+    // Whether the donor's evidence is actually in the bucket. The form used to
+    // show success and open the printable slip either way, so for an afternoon
+    // donors walked away with a slip implying the faculty held an image it had
+    // never been allowed to write.
+    let slipStored = result.created ? false : result.slipStoredAlready;
     if (result.created) {
       try {
         const route = await saveSlipObject(result.slipStoragePath, bytes, result.slipMimeType);
+        slipStored = true;
         console.log(`[donation] slip stored id=${result.donationId} via=${route}`);
         // Tidying up is not part of the slip being safe. This delete needs a
         // permission of its own, and when it sits in the same try a refused
@@ -186,6 +192,14 @@ export const submitDonation = onCall(
       referenceCode: result.referenceCode,
       donationId: result.donationId,
       amountThaiText: result.amountThaiText,
+      // The record's figures, not the ones just sent: a replayed token returns
+      // the stored donation, which staff may have amended since. The donor's
+      // slip is printed from these so that it cannot contradict the record.
+      amountSatang: result.amountSatang,
+      transferDate: result.transferDate,
+      transferTime: result.transferTime,
+      donorDisplayName: result.donorDisplayName,
+      slipStored,
     };
   },
 );

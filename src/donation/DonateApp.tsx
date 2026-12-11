@@ -67,7 +67,25 @@ export const DonateApp: React.FC = () => {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">
-      {done && slipOpen && (
+      {/* A donation whose slip never reached the bucket is recorded but has no
+          evidence behind it. Showing the printable slip anyway told the donor
+          the faculty held their image when it did not, so this says what
+          happened and what to do, and never opens the slip. */}
+      {done && !done.result.slipStored && (
+        <div className="mb-6 rounded-2xl border border-[#FF9500] bg-[#FFF8EC] p-4 text-sm">
+          <p className="font-semibold text-[#8A4B00]">
+            บันทึกการบริจาคเรียบร้อย แต่ระบบเก็บภาพสลิปไม่สำเร็จ
+          </p>
+          <p className="mt-2 text-[#3C3C43]">
+            รายการของท่านถูกบันทึกแล้วด้วยรหัสอ้างอิง{' '}
+            <strong className="font-mono">{done.result.referenceCode}</strong>{' '}
+            แต่ภาพสลิปยังไม่เข้าระบบ กรุณาเก็บสลิปต้นฉบับไว้
+            และแจ้งเจ้าหน้าที่คณะพร้อมรหัสอ้างอิงนี้เพื่อส่งสลิปอีกครั้ง
+            <strong> กรุณาอย่ากรอกแบบฟอร์มใหม่</strong> เพราะยอดจะถูกนับซ้ำ
+          </p>
+        </div>
+      )}
+      {done && done.result.slipStored && slipOpen && (
         <ThankYouSlipModal
           result={done.result}
           fund={funds?.find((item) => item.id === done.input.fundId)}
