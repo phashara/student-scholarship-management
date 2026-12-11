@@ -357,10 +357,9 @@ test('no user-facing text in the donation UI tells anyone to configure CORS', ()
   }
 });
 
-// The faculty does not issue receipts -- the university's finance division
-// does, from the memo staff write, and it does so for every donation. So
-// "do you want a receipt?" offered the donor something the faculty cannot
-// give or withhold, and implied a donor who answers no gets no receipt. The
+// The faculty issues a receipt for every donation, whichever track the donor
+// chose. So "do you want a receipt?" offered the donor something that is not
+// theirs to decline, and implied a donor who answers no gets no receipt. The
 // only thing the answer decides is whether a taxpayer id has to be collected,
 // which is the donor's own choice to claim the deduction.
 test('the donor is asked about the tax deduction, not about getting a receipt', () => {
