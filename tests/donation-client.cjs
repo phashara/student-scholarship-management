@@ -420,3 +420,20 @@ test('no donation source still says the faculty issues no receipts', () => {
     assert.doesNotMatch(text, /issues no receipt|does not issue receipt/, file);
   }
 });
+
+// The slip fetch failed in production and left nothing to go on: the catch
+// swallowed the error, the message named no reason, and the server log showed
+// the callable was never reached -- while the tax-details callable, called
+// from the same effect moments earlier, succeeded. A failure this opaque
+// cannot be diagnosed from the outside, so the reason has to reach the screen.
+test('the slip failure shows the underlying reason instead of swallowing it', () => {
+  const modal = fs.readFileSync('src/donation/admin/DonationIntakePrintModal.tsx', 'utf8');
+  assert.match(
+    modal,
+    /loadSlipImage\([\s\S]{0,400}?\} catch \(\w+\)/,
+    'the slip error is still discarded without being read',
+  );
+  assert.match(modal, /setSlipError/, 'the slip error reason is never stored');
+  assert.match(modal, /\{slipError/, 'the slip error reason is never rendered');
+  assert.match(modal, /console\.error/, 'the slip error never reaches the console');
+});
