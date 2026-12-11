@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { getStorage } from 'firebase-admin/storage';
+import type { Bucket } from '@google-cloud/storage';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
@@ -170,6 +172,8 @@ export type DonationServiceDeps = {
   db: Firestore;
   /** Overridable only so a test can pin the random suffix. */
   randomPart?: () => string;
+  /** Overridden in tests, where there is no default Firebase app. */
+  bucket?: () => Bucket;
 };
 
 /**
@@ -186,7 +190,14 @@ function donationIdFor(submissionToken: string): string {
 }
 
 export function createDonationService(deps: DonationServiceDeps) {
-  const { db, randomPart = generateRandomPart } = deps;
+  const {
+    db,
+    randomPart = generateRandomPart,
+    // Injected like db, and lazily: calling getStorage() at module scope
+    // would reach for the default app, which the test harness does not have
+    // and which the ESM re-export in index.ts would evaluate too early.
+    bucket = () => getStorage().bucket(),
+  } = deps;
 
   async function submit(actor: Actor, input: SubmitInput): Promise<SubmitResult> {
     const donation = validateDonationSubmission(input.donation);
@@ -320,6 +331,65 @@ export function createDonationService(deps: DonationServiceDeps) {
    * read down with it. A separate logging call, which is what this design
    * started as, would have been advisory (spec 6.4).
    */
+  /**
+   * The slip image, read server-side and handed back as base64.
+   *
+   * The print modal used to pull the object straight out of the bucket with
+   * getBlob, which a browser only allows once someone has set a CORS rule on
+   * that bucket by hand -- a console step outside this repository that, while
+   * it is missing, makes every printed form come out with an empty slip box.
+   * Going through a callable removes the prerequisite.
+   *
+   * It also makes the read auditable. The image carries the donor's name and
+   * bank account, the same class of data as the tax record, and a direct
+   * bucket read left no trace at all. The audit row is written in the same
+   * transaction as the existence check, so it cannot be skipped by a caller
+   * that drops the connection afterwards.
+   */
+  async function getSlipImage(
+    actor: Actor,
+    input: { donationId?: unknown },
+  ): Promise<{ contentType: string; base64: string }> {
+    requireDonationAdmin(actor);
+    const donationId = requireDonationId(input?.donationId);
+    const donationRef = db.doc(`donations/${donationId}`);
+
+    const path = await db.runTransaction(async (tx) => {
+      const donation = await tx.get(donationRef);
+      if (!donation.exists) throw new HttpsError('not-found', 'ไม่พบรายการบริจาคนี้');
+
+      const storagePath = donation.get('slipStoragePath');
+      if (typeof storagePath !== 'string' || storagePath === '') {
+        throw new HttpsError('not-found', 'รายการนี้ไม่มีไฟล์สลิป');
+      }
+
+      writeDonationAudit(db, tx, {
+        action: 'read_slip_image',
+        target: donationId,
+        actorUid: actor.uid,
+        actorEmail: actor.email,
+        purpose: 'print',
+      });
+      return storagePath;
+    });
+
+    const file = bucket().file(path);
+    let bytes: Buffer;
+    try {
+      [bytes] = await file.download();
+    } catch {
+      // The donation says there is a slip and the object is gone: the
+      // operator needs to know that, not a blank box on the form.
+      throw new HttpsError('not-found', 'ไฟล์สลิปหายไปจากที่เก็บ กรุณาติดต่อผู้ดูแลระบบ');
+    }
+
+    const [metadata] = await file.getMetadata().catch(() => [{ contentType: '' }] as const);
+    return {
+      contentType: String((metadata as { contentType?: string })?.contentType || 'image/jpeg'),
+      base64: bytes.toString('base64'),
+    };
+  }
+
   async function getTaxDetails(
     actor: Actor,
     input: { donationId?: unknown; purpose?: unknown },
@@ -843,7 +913,7 @@ export function createDonationService(deps: DonationServiceDeps) {
   }
 
   return {
-    submit, getTaxDetails, recordSlipStorageFailure, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
+    submit, getTaxDetails, getSlipImage, recordSlipStorageFailure, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
     enforceIpRateLimit, createSlipUpload,
     upsertFund, syncPublicFundSummary, buildFundQrUpload,
   };

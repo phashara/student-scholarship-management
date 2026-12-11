@@ -85,6 +85,18 @@ export async function listDonations(filters: {
   return snapshot.docs.map((doc) => ({ id: doc.id, ...(doc.data() as Omit<DonationRow, 'id'>) }));
 }
 
+/**
+ * The slip image, fetched through the callable rather than from the bucket.
+ *
+ * A direct download needs a CORS rule on the bucket, which is a console step
+ * outside this repository; until it exists the browser refuses the request
+ * and the printed form comes out with an empty slip box.
+ */
+export const loadSlipImage = httpsCallable<
+  { donationId: string },
+  { contentType: string; base64: string }
+>(functions, 'getDonationSlipImage');
+
 export const loadTaxDetails = httpsCallable<
   { donationId: string; purpose: 'view' | 'print' }, { taxDetails: TaxDetails | null }
 >(functions, 'getDonationTaxDetails');

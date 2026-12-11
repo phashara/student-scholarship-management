@@ -283,6 +283,23 @@ export const createSlipUploadUrl = onCall(
  * donation_amendments is read:if false, so this is the only way to the trail.
  * The audit record shares the read's transaction (see service.getAmendments).
  */
+/**
+ * The slip bytes for the printed form.
+ *
+ * Exists so the browser never has to reach into the bucket directly, which
+ * needs a CORS rule set by hand outside this repository; while that is
+ * missing every form prints with an empty slip box. The read is audited, as
+ * the image carries the donor's name and bank account.
+ */
+export const getDonationSlipImage = onCall(
+  { region, maxInstances: 4, memory: '512MiB', invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    const actor = await staffActor(request);
+    await enforceDonationRateLimit(request, 'read_slip', 300, 60 * 60 * 1000);
+    return service().getSlipImage(actor, { donationId: request.data?.donationId });
+  },
+);
+
 export const getDonationAmendments = onCall(
   { region, maxInstances: 5, invoker: 'public', enforceAppCheck: true },
   async (request) => {

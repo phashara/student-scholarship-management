@@ -1,10 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getBlob, getStorage, ref as storageRef } from 'firebase/storage';
-import { getApp } from 'firebase/app';
-import { loadTaxDetails, satangToBaht, type DonationRow } from '../adminService';
+import { loadSlipImage, loadTaxDetails, satangToBaht, type DonationRow } from '../adminService';
 import { waitForPrintReady } from '../utils/printHtml';
 import { buildIntakeFormHtml, intakeFormFileName } from './intakeForm';
-import { blobToBase64 } from '../utils/imageResize';
 
 type Props = {
   donation: DonationRow;
@@ -42,13 +39,15 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
 
         let slipDataUrl: string | null = null;
         try {
-          // getBlob rather than a download URL: the bucket path is private and
-          // this keeps the bytes out of any URL. It needs the CORS rule on the
-          // bucket (prerequisite P4); without it the form still prints, with a
-          // labelled blank, rather than failing outright.
-          const blob = await getBlob(storageRef(getStorage(getApp()), donation.slipStoragePath));
-          slipDataUrl = `data:${blob.type || 'image/jpeg'};base64,${await blobToBase64(blob)}`;
+          // Through the callable, not the bucket: a direct download needs a
+          // CORS rule set by hand on the bucket, and while that is missing
+          // every form prints with an empty slip box. This path also records
+          // who looked at the image, which a bucket read never did.
+          const { data: slip } = await loadSlipImage({ donationId: donation.id });
+          slipDataUrl = `data:${slip.contentType || 'image/jpeg'};base64,${slip.base64}`;
         } catch {
+          // Still not fatal: the form is worth printing with a labelled blank
+          // where the slip would go, so staff can attach a copy by hand.
           if (!cancelled) setSlipMissing(true);
         }
 

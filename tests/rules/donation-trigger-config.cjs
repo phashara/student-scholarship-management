@@ -30,7 +30,7 @@ test('the public summary trigger is bound to the named database and region', () 
 test('every donation callable enforces App Check and runs in asia-southeast1', () => {
   const callables = ['submitDonation', 'getDonationTaxDetails', 'updateDonationWorkflowStatus',
     'amendDonation', 'releaseSlipHash', 'upsertScholarshipFund', 'createFundQrUploadUrl',
-    'createSlipUploadUrl', 'getDonationAmendments'];
+    'createSlipUploadUrl', 'getDonationAmendments', 'getDonationSlipImage'];
   for (const name of callables) {
     const fn = fns[name];
     assert.ok(fn, `${name} is not exported`);
@@ -41,7 +41,7 @@ test('every donation callable enforces App Check and runs in asia-southeast1', (
 
   // App Check cannot be read back from the manifest: firebase-functions 6.6.0
   // emits a bare `callableTrigger: {}`, so every runtime assertion on it falls
-  // through and would pass with the option deleted from all nine callables.
+  // through and would pass with the option deleted from every callable.
   // It is the control the spec calls the most urgent, so it is asserted
   // against the source instead, where it is visible.
   const src = fs.readFileSync('functions/src/donations/index.ts', 'utf8')
