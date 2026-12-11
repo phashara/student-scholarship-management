@@ -101,6 +101,16 @@ export const loadSlipImage = httpsCallable<
   { contentType: string; base64: string }
 >(functions, 'getDonationSlipImage');
 
+/**
+ * Puts the donor's slip back on a donation that lost its image. Staff-only;
+ * the server writes a new object rather than replacing the old name, because
+ * the service account may not delete a stored slip.
+ */
+export const attachSlip = httpsCallable<
+  { donationId: string; slip: { bytesBase64: string }; reason: string },
+  { slipStoragePath: string; attempt: number }
+>(functions, 'attachDonationSlip');
+
 export const loadTaxDetails = httpsCallable<
   { donationId: string; purpose: 'view' | 'print' }, { taxDetails: TaxDetails | null }
 >(functions, 'getDonationTaxDetails');
