@@ -309,3 +309,15 @@ test('the print modal asks the callable for the slip', () => {
     .readFileSync('src/donation/admin/DonationIntakePrintModal.tsx', 'utf8');
   assert.ok(/loadSlipImage\(\s*\{\s*donationId/.test(stripComments(src)));
 });
+
+// The donation system shipped with no way in. Nothing in the scholarship app
+// linked to /donate/, so a donor arriving at the faculty's site could not
+// reach it without being told the URL first -- a page nobody can find is a
+// page that does not exist. The link lives in the footer, which every view of
+// the app renders.
+test('the scholarship app offers a way into the donation page', () => {
+  const app = fs.readFileSync('src/App.tsx', 'utf8');
+  const link = app.match(/href="\.\/donate\/"[\s\S]{0,900}?<\/a>/);
+  assert.ok(link, 'nothing in src/App.tsx links to the donation page');
+  assert.match(link[0], /บริจาค/, 'the link does not say in Thai where it goes');
+});

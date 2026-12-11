@@ -16,6 +16,7 @@ import {
   Lock,
   MapPin,
   Megaphone,
+  HeartHandshake,
   Phone,
   ShieldCheck,
   Users,
@@ -443,6 +444,13 @@ export default function App() {
                 <br />
                 99 หมู่ 9 ถนนพิษณุโลก-นครสวรรค์ ต.ท่าโพธิ์ อ.เมืองพิษณุโลก จ.พิษณุโลก 65000
               </p>
+              <a
+                href="./donate/"
+                className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#FFF4E5] px-3 py-2 text-[11px] font-semibold text-[#C2410C] transition-colors hover:bg-[#FFE8CC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9500]"
+              >
+                <HeartHandshake className="h-3.5 w-3.5" aria-hidden="true" />
+                ร่วมบริจาคเพื่อทุนการศึกษา
+              </a>
             </div>
 
             <div className="space-y-1.5">
