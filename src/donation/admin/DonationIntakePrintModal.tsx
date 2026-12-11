@@ -13,9 +13,9 @@ type Props = {
 };
 
 /**
- * The A4 form staff print and staple to the memo. The faculty issues no
- * receipts, so this sheet plus the donor's slip is the entire handover to the
- * finance division.
+ * The A4 form staff print and staple to the memo. The faculty issues the
+ * receipt itself and posts it, so this sheet plus the donor's slip is what the
+ * person writing the receipt works from.
  *
  * Receipt details are fetched with purpose 'print', which is recorded
  * server-side: paper leaves the building, and the audit trail is the only

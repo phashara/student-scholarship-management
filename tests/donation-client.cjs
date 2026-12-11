@@ -406,6 +406,21 @@ test('a donation that declined the deduction still carries receipt details, and 
   assert.doesNotMatch(beforeGuard, /taxId/, 'the taxpayer id is set for both tracks');
 });
 
+// The receipt facts moved twice today, and the second move left comments
+// behind that still tell the next reader the faculty issues no receipts. A
+// wrong comment on the print path is worse than none: the A4 form is exactly
+// where someone would act on it.
+test('no donation source still says the faculty issues no receipts', () => {
+  const files = [
+    'src/donation/admin/DonationIntakePrintModal.tsx',
+    'src/donation/admin/intakeForm.ts',
+  ];
+  for (const file of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(text, /issues no receipt|does not issue receipt/, file);
+  }
+});
+
 // The slip fetch failed in production and left nothing to go on: the catch
 // swallowed the error, the message named no reason, and the server log showed
 // the callable was never reached -- while the tax-details callable, called
