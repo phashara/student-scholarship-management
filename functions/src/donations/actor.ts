@@ -59,10 +59,13 @@ export async function verifiedStaffActor(
     // so a service account that cannot read Auth users tells staff to retry
     // forever and leaves no trace an operator can act on. The caller's uid and
     // email stay out: the cause is a project misconfiguration, not who asked.
-    log.error('donation staff check could not reach Auth', {
-      code: (error as { code?: string }).code ?? 'unknown',
-      reason: (error as { message?: string }).message ?? '',
-    });
+    // One plain string, not a structured payload: `firebase functions:log`
+    // renders a structured entry's body as an empty line, which is how the
+    // first version of this log reached production and still told the
+    // operator nothing.
+    const code = (error as { code?: string }).code ?? 'unknown';
+    const reason = (error as { message?: string }).message ?? '';
+    log.error(`donation staff check could not reach Auth: code=${code} reason=${reason}`);
     throw new HttpsError('unavailable', 'ยังตรวจสอบสิทธิ์บัญชีไม่ได้ กรุณาลองใหม่');
   }
 
