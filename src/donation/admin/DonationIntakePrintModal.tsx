@@ -33,11 +33,12 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
    *  the server log showed the callable was never reached, so neither side
    *  knew what the browser had actually refused to do. */
   const [slipError, setSlipError] = useState<string | null>(null);
+  const [slipErrorCode, setSlipErrorCode] = useState<string | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setState('loading'); setError(null); setHtml(null); setSlipMissing(false); setSlipError(null);
+    setState('loading'); setError(null); setHtml(null); setSlipMissing(false); setSlipError(null); setSlipErrorCode(null);
 
     (async () => {
       try {
@@ -57,7 +58,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
           const err = slipFailure as { code?: string; message?: string };
           console.error('[donation] slip image fetch failed', slipFailure);
           if (!cancelled) {
-            setSlipMissing(true);
+            setSlipMissing(true); setSlipErrorCode(err?.code || null);
             setSlipError([err?.code, err?.message].filter(Boolean).join(' · ') || String(slipFailure));
           }
         }
@@ -95,7 +96,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => { cancelled = true; frame.current?.remove(); frame.current = null; };
   }, [donation, fundTitle, printHeaderOrgName, academicYear, actorEmail]);
 
   /**
@@ -128,10 +129,11 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
       if (!doc) throw new Error('no document');
       doc.open(); doc.write(html); doc.close();
       await waitForPrintReady(doc);
+      if (frame.current !== iframe || !iframe.isConnected) return;
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
     } catch {
-      setError('เปิดหน้าต่างพิมพ์ไม่สำเร็จ');
+      if (frame.current === iframe) setError('เปิดหน้าต่างพิมพ์ไม่สำเร็จ');
     }
   }, [html, releasePreviousFrame]);
 
@@ -155,11 +157,10 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
         {slipMissing && (
           <p className="mt-4 rounded-xl border border-[#FF9500] bg-[#FFF8EC] p-3 text-sm">
             ดึงภาพสลิปไม่สำเร็จ แบบฟอร์มจะพิมพ์โดยเว้นช่องสลิปไว้
-            กรุณาแนบสำเนาสลิปด้วยตนเอง หรือตรวจสอบกับผู้บริจาคว่าแนบสลิปสำเร็จหรือไม่
+            {['functions/not-found','not-found'].includes(slipErrorCode || '') ? 'ไม่พบไฟล์ในที่เก็บ กรุณาตรวจสอบสลิปต้นฉบับกับผู้บริจาค' : 'กรุณาลองโหลดอีกครั้ง หรือติดต่อผู้ดูแลเพื่อตรวจสิทธิ์การอ่านไฟล์'}
             {donation.slipStorageError && (
               <span className="mt-2 block break-words text-xs text-[#C2410C]">
-                ระบบบันทึกไฟล์สลิปลงที่เก็บถาวรไม่สำเร็จตอนที่ผู้บริจาคส่งเข้ามา
-                จึงไม่มีไฟล์ให้ดึง ต้องขอสลิปใหม่จากผู้บริจาค
+                ประวัติการบันทึกสลิปครั้งก่อน (อาจต่างจากสถานะปัจจุบัน):
                 <span className="mt-1 block break-words font-mono">
                   {donation.slipStorageError}
                 </span>

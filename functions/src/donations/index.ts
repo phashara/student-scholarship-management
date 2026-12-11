@@ -7,7 +7,7 @@ import { createDonationService } from './service.js';
 import { getAuth } from 'firebase-admin/auth';
 import { verifiedStaffActor } from './actor.js';
 import { MAX_SLIP_BYTES, sha256Hex } from './slip.js';
-import { finalizeDonationSlip, storageReadError } from './slipStorage.js';
+import { finalizeDonationSlip, storageReadError, donationSlipResponse } from './slipStorage.js';
 
 const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
 const region = 'asia-southeast1';
@@ -106,15 +106,10 @@ export const submitDonation = onCall(
       bucket: getStorage().bucket(), storagePath: result.slipStoragePath,
       bytes, contentType: result.slipMimeType, stagingPath,
       onStored: () => service().recordSlipStored(result.donationId, result.slipStoragePath, sha256Hex(bytes)),
-      onFailure: message => service().recordSlipStorageFailure(result.donationId, message),
+      onFailure: message => service().recordSlipStorageFailure(result.donationId, message, result.slipStoragePath, sha256Hex(bytes)),
     });
 
-    return {
-      referenceCode: result.referenceCode,
-      donationId: result.donationId,
-      amountThaiText: result.amountThaiText,
-      slipStored,
-    };
+    return donationSlipResponse({referenceCode:result.referenceCode, donationId:result.donationId, amountThaiText:result.amountThaiText}, slipStored);
   },
 );
 

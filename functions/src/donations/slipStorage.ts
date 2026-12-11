@@ -9,9 +9,14 @@ export function storageReadError(error: unknown): HttpsError {
   return new HttpsError('unavailable', 'ยังอ่านไฟล์สลิปไม่ได้ชั่วคราว กรุณาลองใหม่');
 }
 
+export function donationSlipResponse(receipt: {donationId: string; referenceCode: string; amountThaiText: string}, stored: boolean) {
+  if (!stored) throw new HttpsError('unavailable', `บันทึกรายการ ${receipt.referenceCode} แล้ว แต่ยังเก็บสลิปไม่สำเร็จ กรุณาลองรายการเดิมอีกครั้ง`, {...receipt, slipStored:false, donationRecorded:true, slipPending:true});
+  return {...receipt, slipStored:true};
+}
+
 export async function finalizeDonationSlip(input: {
   bucket: Bucket; storagePath: string; bytes: Buffer; contentType: string; stagingPath?: string;
-  onStored: () => Promise<void>; onFailure: (message: string) => Promise<void>;
+  onStored: () => Promise<void>; onFailure: (message: string) => Promise<boolean | void>;
   log?: (message: string) => void;
 }): Promise<boolean> {
   const log = input.log ?? console.error;
@@ -29,8 +34,7 @@ export async function finalizeDonationSlip(input: {
   } catch (error) {
     const message = String((error as Error)?.message || error);
     log(`[donation] slip save failed path=${input.storagePath} reason=${message}`);
-    await input.onFailure(message);
-    return false;
+    if (await input.onFailure(message) !== true) return false;
   }
   if (input.stagingPath) {
     await input.bucket.file(input.stagingPath).delete({ignoreNotFound: true}).catch(error => {

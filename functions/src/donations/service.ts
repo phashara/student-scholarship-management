@@ -232,7 +232,11 @@ export function createDonationService(deps: DonationServiceDeps) {
       if (existing.exists) {
         // The same token arriving twice is a retry, not a second gift.
         const data = existing.data() as DocumentData;
-        if (data.slipSha256 !== slipHash) throw new HttpsError('failed-precondition', 'กรุณาใช้ไฟล์สลิปเดิมสำหรับการลองบันทึกรายการนี้อีกครั้ง');
+        const receiptKeys = ['fundId','academicYear','taxTrack','donorDisplayName','amountSatang','transferDate','transferTime','donorEmail','donorPhone','alumniNote','wishMessage','isAnonymousPublic'] as const;
+        const previousTax = await tx.get(taxRef);
+        const taxKeys = ['entityType','taxReceiptName','taxId','receiptDeliveryAddress','phone','deliveryPreference'];
+        const changed = receiptKeys.some(key => (data[key] ?? null) !== (donation[key] ?? null)) || taxKeys.some(key => (previousTax.get(key) ?? null) !== ((donation.taxDetails as Record<string, unknown> | undefined)?.[key] ?? null));
+        if (data.slipSha256 !== slipHash || changed) throw new HttpsError('failed-precondition', 'ข้อมูลไม่ตรงกับรายการเดิมที่บันทึกแล้ว กรุณาติดต่อเจ้าหน้าที่โดยแจ้งเลขอ้างอิง และไม่โอนเงินซ้ำ', {donationRecorded:true,receiptConflict:true,referenceCode:String(data.referenceCode)});
         return {
           donationId,
           referenceCode: String(data.referenceCode),
@@ -281,6 +285,7 @@ export function createDonationService(deps: DonationServiceDeps) {
         slipSha256: slipHash,
         slipMimeType: imageType,
         slipFileSize: input.slipBytes.length,
+        slipStorageStatus: 'pending',
         // Server-owned from here down. A donor cannot set these: the validator
         // builds its result from an allowlist and never spreads the input.
         workflowStatus: 'submitted',
@@ -912,11 +917,13 @@ export function createDonationService(deps: DonationServiceDeps) {
   async function recordSlipStorageFailure(
     donationId: string,
     message: string,
-  ): Promise<void> {
+    expectedPath?: string,
+    expectedHash?: string,
+  ): Promise<boolean> {
     const ref = db.doc(`donations/${donationId}`);
-    await db.runTransaction(async (tx) => {
+    return db.runTransaction(async (tx) => {
       const snapshot = await tx.get(ref);
-      if (snapshot.get('slipStorageStatus') === 'stored') return;
+      if (snapshot.get('slipStorageStatus') === 'stored' && (!expectedPath || snapshot.get('slipStoragePath') === expectedPath) && (!expectedHash || snapshot.get('slipSha256') === expectedHash)) return true;
       tx.set(ref, {
         slipStorageStatus: 'pending',
         slipStorageError: message.slice(0, 300),
@@ -930,6 +937,7 @@ export function createDonationService(deps: DonationServiceDeps) {
         actorEmail: null,
         reason: 'ระบบบันทึกไฟล์สลิปลงที่เก็บถาวรไม่สำเร็จ ต้องติดต่อผู้บริจาคขอสลิปใหม่',
       });
+      return false;
     });
   }
 

@@ -46,6 +46,8 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [pendingReference, setPendingReference] = useState<string | null>(null);
+  const knownRecorded = useRef(false);
+  const [needsStaffHelp, setNeedsStaffHelp] = useState(false);
   const pendingSubmission = useRef<{input: DonationFormInput; file: File} | null>(null);
 
   /**
@@ -81,15 +83,21 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
     try {
       const result = await submitDonation(snapshot.input, snapshot.file, submissionToken.current);
       if (result.slipStored !== true) {
-        pendingSubmission.current = snapshot; setPendingReference(result.referenceCode);
+        pendingSubmission.current = snapshot; knownRecorded.current = true; setPendingReference(result.referenceCode);
         setFailure(`บันทึกรายการ ${result.referenceCode} แล้ว แต่ยังเก็บภาพสลิปไม่สำเร็จ กรุณาเก็บไฟล์นี้ไว้และกดลองบันทึกสลิปอีกครั้ง ระบบจะใช้รายการเดิมและไม่สร้างยอดบริจาคซ้ำ`);
         return;
       }
       onDone(result, snapshot.input);
     } catch (error) {
-      const code = (error as {code?: string})?.code;
-      const rejectedBeforeCommit = ['functions/invalid-argument','functions/failed-precondition','functions/not-found','functions/permission-denied','functions/unauthenticated'].includes(code || '');
-      if (!pendingSubmission.current && !rejectedBeforeCommit) {
+      const info = error as {code?: string; details?: {donationRecorded?: boolean; receiptConflict?: boolean; referenceCode?: string}};
+      const definitiveRefusal = ['donation/invalid-slip','functions/invalid-argument','functions/already-exists','functions/failed-precondition','functions/not-found','functions/permission-denied','functions/unauthenticated'].includes(info.code || '');
+      if (info.details?.donationRecorded) {
+        knownRecorded.current = true; pendingSubmission.current = snapshot;
+        setPendingReference(info.details.referenceCode || 'รายการเดิม');
+        setNeedsStaffHelp(info.details.receiptConflict === true);
+      } else if (definitiveRefusal && !knownRecorded.current) {
+        pendingSubmission.current = null; setPendingReference(null);
+      } else if (!pendingSubmission.current) {
         pendingSubmission.current = snapshot; setPendingReference('ยังไม่ได้รับเลขอ้างอิง');
       }
       setFailure((error as {message?: string})?.message || 'ยังยืนยันการบันทึกไม่ได้ กรุณาลองอีกครั้ง ระบบจะใช้รายการเดิม');
@@ -319,10 +327,10 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
 
       <button
         type="submit"
-        disabled={busy}
+        disabled={busy || needsStaffHelp}
         className="w-full rounded-xl bg-[#007AFF] px-4 py-3 text-base font-semibold text-white disabled:opacity-60"
       >
-        {busy ? 'กำลังบันทึก...' : pendingReference ? 'ลองบันทึกสลิปอีกครั้ง' : 'บันทึกการบริจาค'}
+        {needsStaffHelp ? 'ติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการเดิม' : busy ? 'กำลังบันทึก...' : pendingReference ? 'ลองบันทึกสลิปอีกครั้ง' : 'บันทึกการบริจาค'}
       </button>
     </form>
   );

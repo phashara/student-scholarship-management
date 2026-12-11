@@ -95,16 +95,26 @@ export async function submitDonation(
   slipFile: File,
   submissionToken?: string,
 ): Promise<SubmitDonationResult> {
-  const { blob } = await resizeSlipImage(slipFile);
-  const donation = toCallablePayload(input);
-  if (submissionToken) donation.submissionToken = submissionToken;
-
-  // A bounded image travels with the callable, using the same App Check and
-  // receipt acknowledgement. No signed-URL/CORS failure is silently hidden.
-  const slip = { bytesBase64: await blobToBase64(blob) };
-
-  const { data } = await callSubmitDonation({ donation, slip });
-  return { ...data, slipStored: data.slipStored === true };
+  let donation: ReturnType<typeof toCallablePayload>;
+  let slip: {bytesBase64: string};
+  try {
+    const {blob} = await resizeSlipImage(slipFile);
+    donation = toCallablePayload(input);
+    if (submissionToken) donation.submissionToken = submissionToken;
+    slip = {bytesBase64: await blobToBase64(blob)};
+  } catch (error) {
+    throw Object.assign(new Error((error as Error)?.message || 'อ่านไฟล์รูปภาพไม่สำเร็จ กรุณาเลือกภาพใหม่'), {code:'donation/invalid-slip'});
+  }
+  try {
+    const {data} = await callSubmitDonation({donation,slip});
+    return {...data,slipStored:data.slipStored === true};
+  } catch (error) {
+    const details = (error as {details?: Partial<SubmitDonationResult> & {donationRecorded?: boolean; slipPending?: boolean}})?.details;
+    if (details?.donationRecorded === true && details.slipPending === true && typeof details.referenceCode === 'string' && typeof details.donationId === 'string' && typeof details.amountThaiText === 'string') {
+      return {donationId:details.donationId,referenceCode:details.referenceCode,amountThaiText:details.amountThaiText,slipStored:false};
+    }
+    throw error;
+  }
 }
 
 /**
