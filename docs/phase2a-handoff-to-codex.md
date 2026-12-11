@@ -14,12 +14,12 @@ PR: https://github.com/phashara/student-scholarship-management/pull/12 branch `d
 | Composite index 3 ตัว | **deployed** | เข้าฐาน `ai-studio-fe3c4a48…` ถูกต้อง |
 | `storage.rules` | **released** | |
 | Storage bucket | **สร้างแล้ว** | `alpine-insight-1t3g1.firebasestorage.app` asia-southeast1 Regional |
-| CORS ของ bucket | **ยังไม่ได้ตั้ง** | คำสั่งอยู่ข้างล่าง |
+| CORS ของ bucket | **ไม่จำเป็นอีกต่อไป** | ตัดออกแล้วใน PR #14 |
 | merge PR #12 | **ยังไม่ merge** | `validate` ผ่าน MERGEABLE |
 
-ฟังก์ชันที่ deploy: `submitDonation` `getDonationTaxDetails` `updateDonationWorkflowStatus`
+ฟังก์ชันที่ deploy **11 ตัว**: `submitDonation` `getDonationTaxDetails` `updateDonationWorkflowStatus`
 `amendDonation` `releaseSlipHash` `upsertScholarshipFund` `createFundQrUploadUrl`
-`syncPublicFundSummary` `createSlipUploadUrl` `getDonationAmendments`
+`syncPublicFundSummary` `createSlipUploadUrl` `getDonationAmendments` `getDonationSlipImage`
 
 ---
 
@@ -31,7 +31,7 @@ PR: https://github.com/phashara/student-scholarship-management/pull/12 branch `d
 10 ตัวเข้ามา ส่วน branch C2 ไม่มี
 
 **ถ้า deploy จาก branch C2 ด้วย `--only functions` เฉย ๆ firebase จะถามลบฟังก์ชันบริจาคทั้ง 10 ตัว**
-ให้ระบุชื่อฟังก์ชันที่ต้องการเสมอ เช่น
+**ตอนนี้มี 11 ตัว ไม่ใช่ 10** ให้ระบุชื่อฟังก์ชันที่ต้องการเสมอ เช่น
 
 ```
 npx firebase deploy --project alpine-insight-1t3g1 --only functions:updateApplication
@@ -67,25 +67,17 @@ BOOTSTRAP_ADMIN_EMAILS=
 
 ## งานที่เหลือ เรียงตามลำดับ
 
-### ก. ตั้ง CORS ของ bucket (ยังไม่ทำ)
+### ก. CORS — ไม่ต้องทำแล้ว
 
-เครื่องผู้ใช้ไม่มี `gcloud` และ Console ไม่มีหน้าแก้ CORS
-ทางที่ง่ายที่สุดคือเปิด Cloud Shell ใน Console (authorize ไว้แล้ว) แล้ววางคำสั่งนี้
+PR #14 เปลี่ยนให้แบบฟอร์ม A4 ดึงสลิปผ่าน callable `getDonationSlipImage` แทน `getBlob`
+ข้อกำหนดเรื่อง CORS จึงหายไปทั้งหมด ไม่ต้องใช้ gcloud ไม่ต้องเปิด Cloud Shell
 
-```
-printf '[{"origin":["https://phashara.github.io","http://localhost:3000"],"method":["GET"],"maxAgeSeconds":3600,"responseHeader":["Content-Type"]}]' > cors.json && gcloud storage buckets update gs://alpine-insight-1t3g1.firebasestorage.app --cors-file=cors.json && gcloud storage buckets describe gs://alpine-insight-1t3g1.firebasestorage.app --format="value(cors_config)"
-```
+ผลพลอยได้: การเปิดดูรูปสลิปถูกบันทึก audit แล้ว ซึ่งเดิมไม่มีร่องรอยเลย
+ทั้งที่รูปสลิปมีชื่อและเลขบัญชีของผู้บริจาค
 
-**หมายเหตุ: Cloud Shell terminal ไม่รับข้อความยาวจาก browser automation รับแค่การกดปุ่มทีละตัว**
-ผมลองแล้วไม่สำเร็จ ต้องให้ผู้ใช้วางเอง หรือหาทางอื่น
+มีเทสต์ห้าม `getBlob` และ `getDownloadURL` ทุกไฟล์ใต้ `src/donation` เพื่อไม่ให้กลับมา
 
-ไม่ตั้งก็ใช้งานได้ แบบฟอร์ม A4 จะพิมพ์โดยเว้นช่องสลิปพร้อมข้อความอธิบาย ไม่ได้ล้มทั้งหน้า
-แต่เจ้าหน้าที่ต้องพิมพ์สลิปแยกทุกใบ
-
-**ทางเลือกที่ตัดปัญหาถาวร**: แก้ `DonationIntakePrintModal` ให้ดึงสลิปผ่าน callable ที่คืน base64
-แทน `getBlob` ตรงจาก bucket จะไม่ต้องใช้ CORS อีกเลย แต่เป็นงานเขียนโค้ดที่ต้องทดสอบใหม่
-
-### ข. merge PR #12
+### ข. merge PR #12 (ทำแล้ว) และ PR #14 (รออยู่)
 
 หลังบ้าน deploy แล้ว จึง merge ได้ทันที `deploy.yml` จะ publish frontend ขึ้น GitHub Pages ให้เอง
 
