@@ -28,6 +28,11 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
   const [error, setError] = useState<string | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [slipMissing, setSlipMissing] = useState(false);
+  /** The reason the slip fetch failed, shown on screen. The first production
+   *  failure left nothing to diagnose from: the error was discarded here and
+   *  the server log showed the callable was never reached, so neither side
+   *  knew what the browser had actually refused to do. */
+  const [slipError, setSlipError] = useState<string | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
@@ -45,10 +50,15 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
           // which a bucket read never did.
           const { data: slip } = await loadSlipImage({ donationId: donation.id });
           slipDataUrl = `data:${slip.contentType || 'image/jpeg'};base64,${slip.base64}`;
-        } catch {
+        } catch (slipFailure) {
           // Still not fatal: the form is worth printing with a labelled blank
           // where the slip would go, so staff can attach a copy by hand.
-          if (!cancelled) setSlipMissing(true);
+          const err = slipFailure as { code?: string; message?: string };
+          console.error('[donation] slip image fetch failed', slipFailure);
+          if (!cancelled) {
+            setSlipMissing(true);
+            setSlipError([err?.code, err?.message].filter(Boolean).join(' · ') || String(slipFailure));
+          }
         }
 
         if (cancelled) return;
@@ -145,6 +155,11 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
           <p className="mt-4 rounded-xl border border-[#FF9500] bg-[#FFF8EC] p-3 text-sm">
             ดึงภาพสลิปไม่สำเร็จ แบบฟอร์มจะพิมพ์โดยเว้นช่องสลิปไว้
             กรุณาแนบสำเนาสลิปด้วยตนเอง หรือตรวจสอบกับผู้บริจาคว่าแนบสลิปสำเร็จหรือไม่
+            {slipError && (
+              <span className="mt-2 block break-words font-mono text-xs text-[#6C6C70]">
+                สาเหตุ: {slipError}
+              </span>
+            )}
           </p>
         )}
 
