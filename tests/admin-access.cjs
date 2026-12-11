@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const { stripTypeScriptTypes } = require('node:module');
 
 const {requireCurrentAdmin,createRoleService,requireBootstrapActor} = require('../functions/lib/roleClaims.js');
+const {createApplicationUpdateService} = require('../functions/lib/applicationUpdates.js');
 const {authFixture} = require('./support/roleHarness.cjs');
 function setup(accountPatch = {}, roleStore) {
   const fixture = authFixture();
@@ -25,7 +26,7 @@ function setup(accountPatch = {}, roleStore) {
     .replace(/import[\s\S]*?from ['"][^'"]+['"];?/g, '').replace(/export /g, '');
   class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
   const api = vm.runInNewContext(source + '\n({deleteApplication,clearApplications,updateApplication,backfillPublicApplications,bootstrapFirstAdmin,setAdminClaim,setRoleClaims})', {
-    initializeApp: () => {}, getFirestore: () => db, getAuth: () => fixture.auth, HttpsError, requireCurrentAdmin, createRoleService, requireBootstrapActor, defineString: () => ({value:()=> 'operator@nu.ac.th'}), randomUUID:()=> '11111111-1111-4111-8111-111111111111',
+    initializeApp: () => {}, getFirestore: () => db, getAuth: () => fixture.auth, HttpsError, createApplicationUpdateService, requireCurrentAdmin, createRoleService, requireBootstrapActor, defineString: () => ({value:()=> 'operator@nu.ac.th'}), randomUUID:()=> '11111111-1111-4111-8111-111111111111',
     onCall: (options, run) => ({ options, run }), onDocumentWritten: () => ({}),
     validateApplication: () => {}, console,
   });

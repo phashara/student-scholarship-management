@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Award,
@@ -32,6 +32,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { applicationSaveError } from '../utils/applicationSaveError';
 import { calculateScholarshipScore } from '../data/scholarshipData';
 import { AttachedDoc, ScholarshipApplication } from '../types';
 import { formatThaiDateTime } from '../utils/dateUtils';
@@ -41,7 +42,7 @@ import { downloadElementAsPdf, getStudentPdfFileName } from '../utils/pdfExport'
 interface ItemizedScoreModalProps {
   application: ScholarshipApplication | null;
   onClose: () => void;
-  onSaveNotes?: (appId: string, notes: string) => void;
+  onSaveNotes?: (appId: string, notes: string) => Promise<void>;
 }
 
 export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({
@@ -56,6 +57,16 @@ export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({
   const [isDownloadingPdf, setIsDownloadingPdf] = useState<boolean>(false);
   const [printNotice, setPrintNotice] = useState<string | null>(null);
   const [viewerDoc, setViewerDoc] = useState<{ doc: AttachedDoc; title: string } | null>(null);
+
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const noteGeneration = useRef(0);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    ++noteGeneration.current;
+    setInterviewerNote(application?.reviewerNotes || ''); setIsSaved(false); setSaveError(''); setIsSavingNotes(false);
+    return () => { ++noteGeneration.current; if (savedTimer.current) clearTimeout(savedTimer.current); };
+  }, [application?.id]);
 
   if (!application) return null;
 
@@ -202,11 +213,19 @@ export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({
     }, 400);
   };
 
-  const handleSaveNotes = () => {
-    if (onSaveNotes) {
-      onSaveNotes(application.id, interviewerNote);
+  const handleSaveNotes = async () => {
+    if (!onSaveNotes || isSavingNotes) return;
+    const generation = noteGeneration.current;
+    setIsSavingNotes(true); setIsSaved(false); setSaveError('');
+    try {
+      await onSaveNotes(application.id, interviewerNote);
+      if (generation !== noteGeneration.current) return;
       setIsSaved(true);
-      setTimeout(() => setIsSaved(false), 2500);
+      savedTimer.current = setTimeout(() => setIsSaved(false), 2500);
+    } catch (error) {
+      if (generation === noteGeneration.current) setSaveError(applicationSaveError(error));
+    } finally {
+      if (generation === noteGeneration.current) setIsSavingNotes(false);
     }
   };
 
@@ -558,6 +577,7 @@ export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({
                 <MessageSquare className="w-4 h-4 text-[#34C759]" />
                 <span>บันทึกความเห็นคณะกรรมการสัมภาษณ์ / การให้คะแนนเพิ่มเติม</span>
               </h4>
+              {saveError && <p role="alert" className="text-xs text-red-700">{saveError}</p>}
               {isSaved && (
                 <span className="text-[11px] text-[#34C759] font-bold flex items-center gap-1 animate-fadeIn">
                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -582,6 +602,7 @@ export const ItemizedScoreModal: React.FC<ItemizedScoreModalProps> = ({
                 <button
                   type="button"
                   onClick={handleSaveNotes}
+                  disabled={isSavingNotes}
                   className="px-4 py-1.5 rounded-full bg-[#007AFF] hover:bg-[#0056b3] text-white text-xs font-semibold transition-all active:scale-95 cursor-pointer shadow-xs"
                 >
                   บันทึกความเห็น

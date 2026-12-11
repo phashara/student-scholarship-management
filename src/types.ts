@@ -181,3 +181,10 @@ export interface TimelineConfig {
   closedNoticeMessage?: string;
   version?: string;
 }
+
+export interface ApplicationUpdateRequest {
+  applicationId: string;
+  expectedStudentId?: string;
+  changes: Record<string, unknown>;
+  clearFields: Array<'awardedAmount' | 'reviewerNotes' | 'finalRank'>;
+}

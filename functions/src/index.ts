@@ -7,6 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { defineString } from 'firebase-functions/params';
 import { createRoleService, requireCurrentAdmin, requireBootstrapActor } from './roleClaims.js';
 import { validateApplication } from './validation.js';
+import { createApplicationUpdateService } from './applicationUpdates.js';
 
 initializeApp();
 const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
@@ -196,24 +197,9 @@ export const setAdminClaim = onCall({ region, maxInstances: 1, concurrency: 1, t
 });
 
 export const updateApplication = onCall({ region, maxInstances: 5, invoker: 'public', enforceAppCheck: true }, async (request) => {
-  await requireCurrentAdmin(getAuth(), request);
-  const app = request.data?.application;
-  if (!app || typeof app !== 'object' || Array.isArray(app)) throw new HttpsError('invalid-argument', 'ไม่พบข้อมูลใบสมัคร');
-  const clean = app as Record<string, unknown>;
-  const id = clean.id;
-  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new HttpsError('invalid-argument', 'เลขใบสมัครไม่ถูกต้อง');
-  const ref = applications.doc(id);
-  const existing = await ref.get();
-  if (!existing.exists) throw new HttpsError('not-found', 'ไม่พบใบสมัครในฐานข้อมูล');
-  clean.updatedAt = new Date().toISOString();
-  await ref.set(clean, { merge: true });
-  await writeAuditLog({
-    action: 'update_application',
-    actor: String(request.auth?.token?.email || ''),
-    actorUid: String(request.auth?.uid || ''),
-    target: id,
-  });
-  return { application: (await ref.get()).data() };
+  const actor = await requireCurrentAdmin(getAuth(), request);
+  const application = await createApplicationUpdateService({ db, now: () => new Date().toISOString() }).update(actor, request.data);
+  return { application };
 });
 
 export const backfillPublicApplications = onCall({ region, maxInstances: 1, timeoutSeconds: 540, invoker: 'public', enforceAppCheck: true }, async (request) => {

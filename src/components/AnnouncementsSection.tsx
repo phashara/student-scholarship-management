@@ -215,7 +215,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
 
   // Stats calculation
   const totalAwardedBudget = useMemo(() => {
-    return awardedRecipients.reduce((sum, a) => sum + (Number(a?.awardedAmount) || 10000), 0);
+    return awardedRecipients.reduce((sum, a) => sum + (Number(a?.awardedAmount) || 0), 0);
   }, [awardedRecipients]);
 
   const interviewDateStr =
@@ -724,7 +724,7 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
                     ) : (
                       <>
                         <td className="py-3 px-4 text-right font-mono font-bold text-[#248A3D]">
-                          ฿{(app.awardedAmount || 10000).toLocaleString()}
+                          {app.awardedAmount === undefined ? 'ไม่ระบุ' : `฿${app.awardedAmount.toLocaleString()}`}
                         </td>
                         <td className="py-3 px-4 text-center">
                           <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#34C759]/15 text-[#248A3D] border border-[#34C759]/30">

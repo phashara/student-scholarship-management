@@ -1,0 +1,28 @@
+# C2: validated applicant updates
+
+User approved implementation in “ทำ 1–4 /goal” on 2026-12-09. Scope is C2 from the Phase0 handoff: update validation, actual clears, legacy IDs and truthful save errors. Native execution continues; no new scoring, public disclosure, donation, timeline or bulk-delete policy.
+
+## Approach
+
+A full replacement would risk deleting historical optional fields; accepting arbitrary merge objects is the existing vulnerability. Use an explicit validated patch `{applicationId, changes, clearFields, expectedStudentId?}` with a compatibility adapter for old `{application}` requests. New UI sends only changes relative to the original application. Omitted means retain; clearFields deletes the three reviewer values using FieldValue.delete(). Keep the named DB/region, AppCheck and current-admin guard from C1.
+
+## Contract
+
+- Editable fields are the existing student/profile/family/attachment fields and status, awardedAmount, finalRank, reviewerNotes. Identity/provenance id, studentId, submissionToken, academicYear, createdAt, updatedAt and consent flags are immutable in this endpoint. StudentId in the editor becomes read-only. This preserves the submitted identity; a dedicated correction workflow is outside C2.
+- Unknown patch fields and immutable changes reject. A legacy full snapshot may contain known immutable/display compatibility fields only if unchanged from storage; its client updatedAt is ignored and its id may match the resolved APP-/FSS- alias; unknown fields still reject. Legacy undefined/omitted optional values retain existing data; explicit top-level clearFields performs deletion. Full-snapshot compatibility does not rewrite values equal to current storage, but cannot detect a stale non-equal value without an original revision. Disjoint-write protection is guaranteed for explicit patches only; unversioned legacy snapshots retain last-snapshot semantics.
+- Validate changed field types/lengths using existing submission limits; exact existing option enums, permitting the historical department prefix when a department changes. Unchanged historical values never block a notes-only edit. Amount is finite, nonnegative and at most Number.MAX_SAFE_INTEGER; rank is a positive safe integer; reviewerNotes at most5000 characters. No new award minimum or scoring formula is invented.
+- Existing document budgets remain450KiB per attachment,650KiB combined,850000 payload bytes. Validate the effective stored result when attachments change; use actual base64 bytes. Server owns updatedAt (stored ISO from server clock to retain the current client type); audit uses serverTimestamp.
+- When supplied, expectedStudentId must match the stored student identity before mutation. Resolve exact document ID first, then the same FSS-/APP- counterpart used by deletion. Update the stored document, preserve its actual identity and return the full authoritative saved document; normalize its display ID only at the client boundary. Validation and audit of update commit in one transaction; no applicant names, note contents or field values in audits (operator UID/email are recorded).
+- Expose a pure field-policy module under functions/src so both backend and frontend can consume field names without bundling server SDKs. Other schema/enum extraction is unnecessary to C2; use contract tests against existing options.
+- saveApplicationOnline accepts an original snapshot where available, generates changes/clearFields, and updates the local cache only from server acknowledgement. Never merge stale caller values back over server state. Exclude immutable/provenance fields from new patches. A cache write failure after a confirmed server save must not masquerade as a failed server save.
+- All reviewer mutation consumers await the service. Edit/status/notes/inline failures keep user input, display a Thai error and do not show success or close dialogs. Batch approval reports real successes/failures and freezes confirmed IDs/amount, retrying only failed IDs. Preserve unrelated historical amount/notes. Notes modal callback becomes Promise<void>. Fix edit-modal hook ordering/reset as necessary to make repeat edit/error tests valid; leave the unrelated slip modal to C4.
+
+## Verification
+
+Behavioral `.cjs` tests import compiled backend modules and exercise actual patch policy/service. Use synthetic records and real named-DB emulator tests for legacy fallback, actual deletes, audit rollback and concurrent disjoint patches. UI tests exercise React event handlers/rendered state with synthetic service stubs; no real applicant data. Existing124 tests and9 emulator cases must stay green, plus new regression cases, type-check and both builds. One independent whole-branch review before integration.
+
+## Delivery and boundaries
+
+C1 is already on main at e8437fb735ca82e74eb002afbd64a76d2fe9508e via PR11; hosted CI passed. Notify Claude of C2 file overlap before/after integration as already authorized, preserving his donation-owned paths. C2 is developed in its own worktree/branch and can be delivered as a PR after local verification; user authorized items1–4, not a Firebase live deploy. Local bootstrap parameter is configured only for the exact user-confirmed account. Production AppCheck registration exists but Firestore enforcement is UNENFORCED; report that accurately rather than changing service enforcement during C2.
+
+Builder check: no unanswered product decisions; resolved the identified compatibility conflict by ignoring legacy client updatedAt and permitting only recognized identity aliases, while preserving stored identity. New patch immutable-field rejection remains strict.

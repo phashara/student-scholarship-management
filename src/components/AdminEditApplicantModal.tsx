@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   Save,
@@ -14,6 +14,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ScholarshipApplication } from '../types';
+import { INCOME_BRACKET_OPTIONS, PARENTS_MARITAL_OPTIONS, OCCUPATION_OPTIONS } from '../data/scholarshipData';
+import { applicationSaveError, editedReviewerNotes } from '../utils/applicationSaveError';
 
 interface AdminEditApplicantModalProps {
   isOpen: boolean;
@@ -54,12 +56,22 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
   onSave,
   onDeleteClick,
 }) => {
-  if (!isOpen || !application) return null;
-
-  const [formData, setFormData] = useState<ScholarshipApplication>({ ...application });
+  const [formData, setFormData] = useState<ScholarshipApplication>(() => ({ ...application } as ScholarshipApplication));
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [activeTab, setActiveTab] = useState<'student' | 'family' | 'status'>('student');
+  const [saveError, setSaveError] = useState('');
+  const generation = useRef(0);
+  const successTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    ++generation.current;
+    if (isOpen && application) setFormData({ ...application });
+    setIsSaving(false); setSaveSuccess(false); setSaveError(''); setActiveTab('student');
+    return () => { ++generation.current; if (successTimer.current) clearTimeout(successTimer.current); };
+  }, [isOpen, application?.id]);
+
+  if (!isOpen || !application) return null;
+
 
   const handleChange = (field: keyof ScholarshipApplication, value: any) => {
     setFormData((prev) => ({
@@ -70,22 +82,25 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSaving(true);
+    if (isSaving) return;
+    const currentGeneration = generation.current;
+    setIsSaving(true); setSaveSuccess(false); setSaveError('');
     try {
       const updated: ScholarshipApplication = {
         ...formData,
-        updatedAt: new Date().toLocaleString('th-TH'),
+        awardedAmount: formData.status !== application.status && formData.status !== 'awarded' ? undefined : formData.awardedAmount,
+        reviewerNotes: editedReviewerNotes(formData.reviewerNotes, application.reviewerNotes),
       };
       await onSave(updated);
+      if (currentGeneration !== generation.current) return;
       setSaveSuccess(true);
-      setTimeout(() => {
-        setSaveSuccess(false);
-        onClose();
+      successTimer.current = setTimeout(() => {
+        if (currentGeneration === generation.current) { setSaveSuccess(false); onClose(); }
       }, 900);
-    } catch (err) {
-      console.error('Error saving application changes:', err);
+    } catch (error) {
+      if (currentGeneration === generation.current) setSaveError(applicationSaveError(error));
     } finally {
-      setIsSaving(false);
+      if (currentGeneration === generation.current) setIsSaving(false);
     }
   };
 
@@ -167,6 +182,7 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+          {saveError && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{saveError}</div>}
           {saveSuccess && (
             <div className="p-3.5 bg-[#34C759]/15 border border-[#34C759]/30 rounded-[14px] flex items-center gap-2.5 text-[#248A3D] text-sm font-bold animate-fade-in">
               <CheckCircle className="w-5 h-5 shrink-0" />
@@ -198,7 +214,8 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
                   <input
                     type="text"
                     value={formData.studentId || ''}
-                    onChange={(e) => handleChange('studentId', e.target.value)}
+                    readOnly
+                    title="รหัสนิสิตเป็นข้อมูลระบุตัวตน ไม่สามารถแก้ไขในหน้าต่างนี้"
                     maxLength={8}
                     required
                     className="w-full px-3.5 py-2.5 rounded-[12px] border border-black/[0.12] focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 text-sm font-mono font-bold outline-none transition-all"
@@ -297,25 +314,31 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
                     <label className="block text-xs font-semibold text-[#1C1C1E] mb-1">
                       รวมรายได้ครอบครัวต่อปี (บาท)
                     </label>
-                    <input
-                      type="text"
+                    <select
+
                       value={formData.familyYearlyIncome || ''}
                       onChange={(e) => handleChange('familyYearlyIncome', e.target.value)}
-                      placeholder="เช่น 120,000"
                       className="w-full px-3.5 py-2.5 rounded-[12px] border border-black/[0.12] focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 text-sm outline-none bg-white transition-all font-mono"
-                    />
+                    >
+                      <option value="">ไม่ระบุ</option>
+                      {formData.familyYearlyIncome && !INCOME_BRACKET_OPTIONS.includes(formData.familyYearlyIncome) && <option value={formData.familyYearlyIncome}>{formData.familyYearlyIncome} (ข้อมูลเดิม)</option>}
+                      {INCOME_BRACKET_OPTIONS.map(value => <option key={value} value={value}>{value}</option>)}
+                    </select>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#1C1C1E] mb-1">
                       สถานภาพสมรสบิดา-มารดา
                     </label>
-                    <input
-                      type="text"
+                    <select
+
                       value={formData.parentsMaritalStatus || ''}
                       onChange={(e) => handleChange('parentsMaritalStatus', e.target.value)}
-                      placeholder="เช่น อยู่ด้วยกัน, หย่าร้าง, แยกกันอยู่"
                       className="w-full px-3.5 py-2.5 rounded-[12px] border border-black/[0.12] focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/20 text-sm outline-none bg-white transition-all"
-                    />
+                    >
+                      <option value="">ไม่ระบุ</option>
+                      {formData.parentsMaritalStatus && !PARENTS_MARITAL_OPTIONS.includes(formData.parentsMaritalStatus) && <option value={formData.parentsMaritalStatus}>{formData.parentsMaritalStatus} (ข้อมูลเดิม)</option>}
+                      {PARENTS_MARITAL_OPTIONS.map(value => <option key={value} value={value}>{value}</option>)}
+                    </select>
                   </div>
                 </div>
               </div>
@@ -347,12 +370,16 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
                     </div>
                     <div>
                       <label className="block text-[11px] text-[#636366] mb-1">อาชีพ</label>
-                      <input
-                        type="text"
+                      <select
+
                         value={formData.fatherOccupation || ''}
                         onChange={(e) => handleChange('fatherOccupation', e.target.value)}
                         className="w-full px-3 py-1.5 rounded-[10px] border border-black/[0.1] text-xs outline-none"
-                      />
+                      >
+                      <option value="">ไม่ระบุ</option>
+                      {formData.fatherOccupation && !OCCUPATION_OPTIONS.includes(formData.fatherOccupation) && <option value={formData.fatherOccupation}>{formData.fatherOccupation} (ข้อมูลเดิม)</option>}
+                      {OCCUPATION_OPTIONS.map(value => <option key={value} value={value}>{value}</option>)}
+                    </select>
                     </div>
                   </div>
                 </div>
@@ -383,12 +410,16 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
                     </div>
                     <div>
                       <label className="block text-[11px] text-[#636366] mb-1">อาชีพ</label>
-                      <input
-                        type="text"
+                      <select
+
                         value={formData.motherOccupation || ''}
                         onChange={(e) => handleChange('motherOccupation', e.target.value)}
                         className="w-full px-3 py-1.5 rounded-[10px] border border-black/[0.1] text-xs outline-none"
-                      />
+                      >
+                      <option value="">ไม่ระบุ</option>
+                      {formData.motherOccupation && !OCCUPATION_OPTIONS.includes(formData.motherOccupation) && <option value={formData.motherOccupation}>{formData.motherOccupation} (ข้อมูลเดิม)</option>}
+                      {OCCUPATION_OPTIONS.map(value => <option key={value} value={value}>{value}</option>)}
+                    </select>
                     </div>
                   </div>
                 </div>
@@ -432,10 +463,10 @@ export const AdminEditApplicantModal: React.FC<AdminEditApplicantModalProps> = (
                   </label>
                   <input
                     type="number"
-                    value={formData.awardedAmount || 10000}
-                    onChange={(e) => handleChange('awardedAmount', Number(e.target.value))}
-                    min={1000}
-                    step={500}
+                    value={formData.awardedAmount ?? ''}
+                    onChange={(e) => handleChange('awardedAmount', e.target.value.trim() ? Number(e.target.value) : undefined)}
+                    min={0}
+                    step="any"
                     className="w-full px-3.5 py-2.5 rounded-[12px] border border-[#34C759]/40 bg-white text-[#1C1C1E] text-base font-bold font-mono outline-none"
                   />
                   <p className="text-[11px] text-[#248A3D] mt-1">
