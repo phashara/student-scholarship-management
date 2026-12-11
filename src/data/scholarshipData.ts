@@ -644,15 +644,9 @@ export function loadApplications(): ScholarshipApplication[] {
   if (!canReadPrivateLocalCache()) return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      safeSetApplicationsLocalStorage([]);
-      return [];
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      safeSetApplicationsLocalStorage([]);
-      return [];
-    }
+    if (!Array.isArray(parsed)) return [];
     // Update any legacy APP-2569 prefix to FSS-2569
     const updated = parsed.map((item: ScholarshipApplication) => {
       if (item.id && item.id.startsWith('APP-2569-')) {

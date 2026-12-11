@@ -1,7 +1,7 @@
 import { FieldValue, type Firestore, type Transaction, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { createHash, randomUUID } from 'node:crypto';
-import { validateApplication } from './validation.js';
+import { validateApplication, submissionReceipt } from './validation.js';
 import { readPublicationConfig, publicApplicationId } from './applicationVisibility.js';
 import { writeScholarshipAudit } from './scholarshipAudit.js';
 const applicationPath = 'scholarship_applications/';
@@ -41,7 +41,7 @@ export function createApplicationLifecycleService({db, now = Date.now}: {db: Fir
         if (existing) {
           const saved = existing.data()!;
           if (saved.submissionToken !== clean.submissionToken || saved.studentId !== clean.studentId || saved.academicYear !== clean.academicYear) throw new HttpsError('already-exists','เลขใบสมัครนี้ถูกใช้งานแล้ว กรุณาติดต่อเจ้าหน้าที่');
-          return {...saved,id:existing.id};
+          return submissionReceipt(saved, existing.id);
         }
         const [configSnapshot, identity] = await transaction.getAll(db.doc(configPath),reservation);
         const config = readPublicationConfig(configSnapshot.data());

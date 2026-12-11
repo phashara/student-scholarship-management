@@ -29,3 +29,9 @@ test('application cache consumer restores full IDB data when localStorage is una
 test('an asynchronous fallback read cannot return the old account local rows after another admin signs in',async()=>{
  const x=setup();await x.api.setPrivateCacheUser('admin-a');x.api.safeSetApplicationsLocalStorage([row('private-a')]);let resolve;const pending=new Promise(r=>resolve=r);const data=require('./support/storageModule.cjs')({...x.api,loadAppsIndexedDB:()=>pending},x.localStorage);const read=data.loadApplicationsWithFallback();x.api.revokePrivateCacheAccess();await x.api.setPrivateCacheUser('admin-b');resolve([]);assert.equal((await read).length,0);
 });
+test('missing local roster key cannot mask a valid authorized IDB register or create a misleading empty register during read',async()=>{
+ const x=setup();await x.api.setPrivateCacheUser('admin-a');await x.api.replaceAppsIndexedDB([row('idb-only')]);
+ const data=require('./support/storageModule.cjs')(x.api,x.localStorage);data.loadApplications();
+ assert.equal(x.storage.has(x.api.STORAGE_KEY),false);
+ assert.deepEqual(Array.from(await data.loadApplicationsWithFallback(),x=>x.id),['idb-only']);
+});

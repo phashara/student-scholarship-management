@@ -10,7 +10,7 @@ function setup() {
   const states = [];
   const api = vm.runInNewContext(service + '\n({subscribeTimelineConfig,firestoreReadErrorStatus})', {
     db: {}, doc: () => ({}), getFunctions: () => ({}),
-    onSnapshot: (_ref, next, error) => { emit = next; fail = error; return () => {}; },
+    onSnapshot: (_ref, _options, next, error) => { emit = next; fail = error; return () => {}; },
     normalizeTimelineConfig: x => x, saveLocalTimelineConfig: () => {}, loadLocalTimelineConfig: () => ({}),
     setDoc: async () => { writes++; }, handleFirestoreError: () => {}, OperationType: { GET: 'get' },
   });

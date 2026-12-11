@@ -1,5 +1,5 @@
 import { parseScholarshipDate } from './dateParsing.js';
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { directoryEntry, directoryProjection, publicApplicationId, readPublicationConfig, isDirectoryReleased, statusProjection } from './applicationVisibility.js';
 import type { DirectoryStage } from './publicationPolicy.js';
@@ -27,6 +27,27 @@ function timestamp(value: unknown): number {
   return 0;
 }
 
+// Read the publication gate and existing membership before any transaction
+// writes. Reuse this in staff mutations so eligibility changes and projections
+// commit atomically; a delayed trigger cannot leave a stale row at announcement.
+export async function preparePublicationWrite(db: Firestore, transaction: Transaction, privateId: string, data: Record<string, unknown> | undefined, deletedYear?: unknown): Promise<() => void> {
+  const year = data?.academicYear ?? deletedYear;
+  if (typeof year !== 'string' || !yearPattern.test(year)) return () => {};
+  const publicId = publicApplicationId(privateId);
+  const interviewRef = db.collection(`${PUBLISHED_DIRECTORY}/${year}/interview`).doc(publicId);
+  const awardRef = db.collection(`${PUBLISHED_DIRECTORY}/${year}/awards`).doc(publicId);
+  const configuration = await transaction.get(db.collection('timeline_configs').doc('nu_socsci_2569'));
+  const interview = await transaction.get(interviewRef);
+  const retainPublished = interview.exists && isDirectoryReleased(configuration.data(), year, 'interview');
+  return () => {
+    if (!data) { transaction.delete(interviewRef); transaction.delete(awardRef); return; }
+    if (interviewEligible.has(String(data.status)) || retainPublished) transaction.set(interviewRef, directoryProjection(privateId, data, 'interview'));
+    else transaction.delete(interviewRef);
+    if (data.status === 'awarded') transaction.set(awardRef, directoryProjection(privateId, data, 'awards'));
+    else transaction.delete(awardRef);
+  };
+}
+
 export function createApplicationVisibilityService({ db }: { db: Firestore }) {
   const configRef = db.doc(PUBLICATION_CONFIG_PATH);
   const applications = db.collection('scholarship_applications');
@@ -36,24 +57,9 @@ export function createApplicationVisibilityService({ db }: { db: Firestore }) {
       // Read the authoritative record, not an event snapshot: trigger events can
       // arrive out of order and must never restore a deleted/older publication.
       await db.runTransaction(async transaction => {
-        const [configuration, current] = await Promise.all([transaction.get(configRef), transaction.get(applications.doc(privateId))]);
-        const data = current.data();
-        const year = data?.academicYear ?? deletedYear;
-        if (typeof year !== 'string' || !yearPattern.test(year)) return;
-        const publicId = publicApplicationId(privateId);
-        const interviewRef = directory(year, 'interview').doc(publicId);
-        const awardRef = directory(year, 'awards').doc(publicId);
-        const publishedInterview = await transaction.get(interviewRef);
-        if (!current.exists || !data) {
-          transaction.delete(interviewRef); transaction.delete(awardRef); return;
-        }
-        // Once officially announced, keep interview membership through internal
-        // final selection so disappearance cannot reveal an unpublished outcome.
-        const retainPublished = publishedInterview.exists && isDirectoryReleased(configuration.data(), year, 'interview');
-        if (interviewEligible.has(String(data.status)) || retainPublished) transaction.set(interviewRef, directoryProjection(privateId, data, 'interview'));
-        else transaction.delete(interviewRef);
-        if (data.status === 'awarded') transaction.set(awardRef, directoryProjection(privateId, data, 'awards'));
-        else transaction.delete(awardRef);
+        const current = await transaction.get(applications.doc(privateId));
+        const publish = await preparePublicationWrite(db, transaction, privateId, current.data(), deletedYear);
+        publish();
       });
     },
 

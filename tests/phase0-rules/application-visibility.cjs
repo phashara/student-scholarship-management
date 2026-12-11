@@ -46,3 +46,27 @@ test('directory migration previews count without publishing and requires matchin
 test('legacy Thai updated dates select the actual latest status rather than native month/day interpretation',async()=>{
  await setConfig('awarded');await seed('FSS-june','awarded',{updatedAt:'10/6/2569 11:46:29',awardedAmount:1500});await seed('FSS-october','awarded',{updatedAt:'6/10/2569 11:46:29',awardedAmount:0});assert.equal((await service.lookup({query:'12345678'})).awardedAmount,0);
 });
+
+const {createApplicationUpdateService}=require('../../functions/lib/applicationUpdates.js');
+const staff={uid:'synthetic-admin',email:'operator@example.com'};
+const edit=(id,changes)=>createApplicationUpdateService({db,now:()=> '2026-12-11T05:00:00Z'}).update(staff,{applicationId:id,changes});
+test('eligibility removed while closed cannot be published even when trigger delivery is delayed',async()=>{
+ await setConfig('closed_screening');await seed('FSS-private-1','eligible_for_interview');
+ await edit('FSS-private-1',{status:'not_selected'});await setConfig('interview_announced');
+ assert.equal((await service.directory({stage:'interview'})).applications.length,0);
+ await service.sync('FSS-private-1');assert.equal((await service.directory({stage:'interview'})).applications.length,0);
+});
+test('award removal and amount correction reach public projections atomically with staff acknowledgement',async()=>{
+ await setConfig('closed_screening');await seed('FSS-private-1','awarded');
+ await edit('FSS-private-1',{status:'not_selected'});await setConfig('awarded');
+ assert.equal((await service.directory({stage:'awards'})).applications.length,0);
+ await edit('FSS-private-1',{status:'awarded',awardedAmount:999});
+ assert.equal((await service.directory({stage:'awards'})).applications[0].awardedAmount,999);
+ await edit('FSS-private-1',{awardedAmount:0});assert.equal((await service.directory({stage:'awards'})).applications[0].awardedAmount,0);
+});
+test('atomic staff edits preserve an actually published interview cohort through draft outcome changes',async()=>{
+ await setConfig('interview_announced');await seed('FSS-private-1','eligible_for_interview');
+ await edit('FSS-private-1',{status:'not_selected'});
+ assert.equal((await service.directory({stage:'interview'})).applications.length,1);
+ assert.equal((await service.directory({stage:'awards'})).applications.length,0);
+});

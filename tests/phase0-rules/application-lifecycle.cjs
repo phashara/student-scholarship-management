@@ -7,6 +7,13 @@ test('concurrent distinct tokens for one year/student create one application and
 test('same-token retry survives closure and returns original values; new submissions require active open year',async()=>{
  await config();const input=source();const saved=await service().submit({application:input});await config('awarded','2570');const retry=await service().submit({application:{...input,fullName:'changed'}});assert.deepEqual(retry,saved);await assert.rejects(service().submit({application:source({studentId:'12345679'})}),{code:'failed-precondition'});await config('closed_screening');await assert.rejects(service().submit({application:source({studentId:'12345679'})}),{code:'failed-precondition'});assert.equal((await db.collection('audit_logs').get()).size,1);
 });
+test('same-token retry after staff review and closure returns submission fields without unpublished results or notes',async()=>{
+ await config();const input=source();const saved=await service().submit({application:input});
+ await db.doc('scholarship_applications/'+input.id).update({status:'awarded',awardedAmount:2000,reviewerNotes:'PRIVATE-REVIEW',interviewScore:98,unknownFuturePrivateField:'PRIVATE-FUTURE',updatedAt:'2026-12-10T12:00:00Z'});
+ await config('closed_screening');const retry=await service().submit({application:input});
+ assert.deepEqual(retry,saved);assert.equal((await db.collection('audit_logs').get()).size,1);
+ assert.equal((await db.doc('scholarship_applications/'+input.id).get()).get('status'),'awarded');
+});
 test('legacy duplicate and legacy alias retry cannot create a second record',async()=>{
  await config();const legacy=source();const oldId=legacy.id.replace('FSS-','APP-');await db.doc('scholarship_applications/'+oldId).create({...legacy,id:oldId});await assert.rejects(service().submit({application:source()}),{code:'already-exists'});assert.equal((await service().submit({application:legacy})).id,oldId);assert.equal((await db.collection('scholarship_applications').get()).size,1);
 });

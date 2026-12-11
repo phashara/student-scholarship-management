@@ -6,7 +6,7 @@ The active goal covers all remaining items1–6. Local tests or a partial slice 
 
 - User: disclose names only for officially announced interview/award stages; keep scoring as before; retain project alpine-insight-1t3g1.
 - Named database: ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0. Do not target the similarly named nusocialsciences database.
-- Deploy Functions only by explicit names. Preserve the10 donation Functions already deployed; do not use an unqualified --only functions from a scholarship-only checkout.
+- Deploy Functions only by explicit names. Preserve all11 donation Functions already deployed; do not use an unqualified --only functions from a scholarship-only checkout.
 - Preserve ignored Functions configuration. The C2 checkout has project-specific BOOTSTRAP_ADMIN_EMAILS=phasharak@gmail.com as explicitly confirmed by the user; the donation checkout's empty default is intentionally deny-all and must not replace that configuration silently.
 - Do not enforce AppCheck globally now. Claude's handoff reports23% verified/77% unverified Firestore requests; registration and callable enforcement are distinct from the service-wide setting. Diagnose actual production clients before any enforcement change.
 
@@ -41,7 +41,7 @@ Timeline saves now use the guarded/AppCheck callable and a single transaction fo
 
 ## Application lifecycle implementation
 
-Source now routes submission/deletion/clear through atomic audited services. New submissions require the configured open/current year, one(year,studentId) reservation and server timestamps; same-token retries return the original record after closure. Legacy duplicates block new records. Single deletes remove derived projections with their audit and retain the identity barrier. Clear is now an actor-bound,15-minute preview/typed year-count confirmation with frozen document generations and durable bounded progress; old empty/unscoped requests reject. Other-year records and student drafts remain untouched. Root340/340, combined emulator151/151, lint and both builds pass. All lifecycle mutations were tested only against synthetic emulator data; no live clear/delete/submission was performed.
+Source now routes submission/deletion/clear through atomic audited services. New submissions require the configured open/current year, one(year,studentId) reservation and server timestamps; same-token retries return applicant fields with submitted status and submission time after closure, excluding reviewer metadata and unpublished outcomes. Legacy duplicates block new records. Single deletes remove derived projections with their audit and retain the identity barrier. Clear is now an actor-bound,15-minute preview/typed year-count confirmation with frozen document generations and durable bounded progress; old empty/unscoped requests reject. Other-year records and student drafts remain untouched. Root340/340, combined emulator151/151, lint and both builds pass. All lifecycle mutations were tested only against synthetic emulator data; no live clear/delete/submission was performed.
 
 ## UI and private cache implementation —2026-12-11
 
@@ -56,3 +56,9 @@ Both staff CSV exports now use one quote/formula-safe serializer with URL cleanu
 Claude reports C2 updateApplication deployed and PR13 merged (af9fdb3); origin/main now additionally contains donation slip-callable PR14 and Auth diagnostics PR15. Preserve all21 deployed Functions, including11 donation handlers. Continue to deploy only explicitly named handlers. The service account was granted Firebase Authentication Admin by Claude; revalidate current Auth behavior instead of treating the old IAM denial as a persistent blocker.
 
 A read-only donor launch check found no configured fund; a single attempted fund setup through the existing admin UI returned403 and did not confirm creation. Donation setup/role-check repair stays with Claude under the original ownership. Bank details remain in the user's chat/form, not this repository. Scholarship work continues independently.
+
+## Final review fixes —2026-12-11
+
+Five review findings fixed before release: public retry field projection, atomic staff updates to publication projections, timeline metadata-only server confirmation, authoritative survivor cache refresh after frozen-cohort clearing, and full authorized IndexedDB fallback without read-time empty-register creation. Regression tests were observed failing before the corresponding fixes. Final local baseline passes382 root tests,161 combined emulator cases, TypeScript and both builds. Independent reviewer reported these findings but hit a usage limit before returning its full report; this coverage limitation is retained.
+
+Latest main now includes donation PRs16–20; integrate these without changing donor source ownership. No new scholarship Functions/rules/frontend from this branch have been deployed yet.

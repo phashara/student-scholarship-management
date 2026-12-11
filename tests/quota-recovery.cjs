@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { stripTypeScriptTypes } = require('node:module');
 
-function setup(initial = [{ id: 'FSS-2569-existing', studentId: '12345678' }]) {
+function setup(initial = [{ id: 'FSS-2569-existing', studentId: '12345678' }], fallback) {
   let cache = structuredClone(initial), writes = 0, update, fail;
   const states = [], updates = [];
   const raw = stripTypeScriptTypes(fs.readFileSync('src/services/firebaseService.ts', 'utf8'));
@@ -14,6 +14,7 @@ function setup(initial = [{ id: 'FSS-2569-existing', studentId: '12345678' }]) {
     getFunctions: () => ({}), httpsCallable: () => async () => ({ data: {} }),
     onSnapshot: (_ref, _opts, onUpdate, onError) => { update = onUpdate; fail = onError; return () => {}; },
     loadLocalApplications: () => structuredClone(cache),
+    loadApplicationsWithFallback: fallback ?? (async()=>structuredClone(cache)),
     safeSetApplicationsLocalStorage: apps => { writes++; cache = JSON.parse(JSON.stringify(apps)); return true; },
     replaceAppsIndexedDB: async () => {},
     handleFirestoreError: () => {}, OperationType: { GET: 'get' },
@@ -85,4 +86,17 @@ test('permission errors retain cached records and are not reported as quota erro
 
 test('a stopped staff listener ignores late server snapshots and errors instead of restoring private data',()=>{
  const x=setup();x.stop();x.emit([{id:'late-private'}]);x.fail({code:'permission-denied'});assert.equal(x.writes(),0);assert.equal(x.updates.length,0);assert.equal(x.states.length,0);
+});
+
+test('cache and error snapshots restore full authorized IDB fallback instead of a missing local register',async()=>{
+ const full={id:'FSS-idb-only',academicTranscriptDoc:{dataUrl:'synthetic-private-document'}};
+ const x=setup([],async()=>[full]);x.emit([],{fromCache:true});await new Promise(setImmediate);
+ assert.equal(x.updates.at(-1)[0]?.academicTranscriptDoc.dataUrl,'synthetic-private-document');
+ x.fail({code:'unavailable'});await new Promise(setImmediate);assert.equal(x.updates.at(-1)[0]?.id,'FSS-idb-only');
+});
+test('delayed IDB fallback cannot overwrite a newer server roster or revive a stopped listener',async()=>{
+ let finish;const pending=new Promise(r=>finish=r);const x=setup([],()=>pending);
+ x.emit([],{fromCache:true});x.emit([{id:'FSS-server-current'}]);finish([{id:'FSS-stale'}]);await new Promise(setImmediate);
+ assert.equal(x.updates.at(-1)[0].id,'FSS-server-current');
+ let finishStopped;const stoppedPending=new Promise(r=>finishStopped=r);const y=setup([],()=>stoppedPending);y.fail({code:'unavailable'});y.stop();const before=y.updates.length;finishStopped([{id:'FSS-private-late'}]);await new Promise(setImmediate);assert.equal(y.updates.length,before);
 });

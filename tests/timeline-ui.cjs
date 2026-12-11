@@ -14,3 +14,12 @@ test('timeline service uses the callable and stores only the authoritative ackno
  const api=vm.runInNewContext(src+'\n({saveTimelineConfigOnline})',{getFunctions:()=>({}),normalizeTimelineConfig:x=>x,httpsCallable:(_,name)=>async payload=>{requests.push({name,payload});if(refuse)throw Error('refused');return {data:{config:saved}}},saveLocalTimelineConfig:x=>cache.push(x),setDoc:()=>assert.fail('client direct write'),doc:()=>({}),db:{}});
  const result=await api.saveTimelineConfigOnline(fixture());assert.equal(result.version,'server-version');assert.equal(requests[0].name,'saveTimelineConfig');assert.equal(requests[0].payload.expectedVersion,'legacy-version');assert.equal(cache[0].version,'server-version');refuse=true;await assert.rejects(api.saveTimelineConfigOnline(fixture()));assert.equal(cache.length,1);
 });
+test('unchanged cached timeline receives server confirmation so published names can appear after reconnect',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),{stripTypeScriptTypes}=require('node:module');const src=stripTypeScriptTypes(fs.readFileSync('src/services/firebaseService.ts','utf8')).replace(/import[\s\S]*?from ['"][^'"]+['"];?/g,'').replace(/export /g,'');
+ const states=[],values=[];let serverConfirm;
+ const api=vm.runInNewContext(src+'\n({subscribeTimelineConfig})',{getFunctions:()=>({}),doc:()=>({}),db:{},normalizeTimelineConfig:x=>x,saveLocalTimelineConfig:()=>{},onSnapshot:(_ref,...args)=>{
+  const options=typeof args[0]==='function'?{}:args.shift(),next=args[0];const snap=fromCache=>({metadata:{fromCache,hasPendingWrites:false},exists:()=>true,data:()=>({...fixture(),systemPhase:'awarded'})});
+  next(snap(true));serverConfirm=()=>{if(options.includeMetadataChanges)next(snap(false))};return ()=>{};
+ }});
+ api.subscribeTimelineConfig(x=>values.push(x),undefined,x=>states.push(x));assert.equal(values.length,0);serverConfirm();assert.equal(values[0]?.systemPhase,'awarded');assert.equal(states.at(-1),'server');
+});

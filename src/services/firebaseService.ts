@@ -7,6 +7,7 @@ import {
   collection,
   doc,
   onSnapshot,
+  getDocsFromServer,
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { decodePublishedRow } from '../utils/publicationView';
@@ -18,6 +19,7 @@ import { ScholarshipApplication, TimelineConfig, ApplicationUpdateRequest, Appli
 import {
   DEFAULT_TIMELINE_CONFIG,
   loadApplications as loadLocalApplications,
+  loadApplicationsWithFallback,
   saveApplication as saveLocalApplication,
   loadTimelineConfig as loadLocalTimelineConfig,
   saveTimelineConfig as saveLocalTimelineConfig,
@@ -26,6 +28,8 @@ import {
 import {
   safeSetApplicationsLocalStorage,
   replaceAppsIndexedDB,
+  privateCacheGeneration,
+  isPrivateCacheAuthorized,
   deleteAppIndexedDB,
   clearAppsIndexedDB,
 } from '../utils/offlineStorage';
@@ -37,6 +41,7 @@ const functions = getFunctions(undefined, 'asia-southeast1');
 
 const normalizeApplicationId = (id: string) => id.replace(/^APP-/, 'FSS-');
 const pendingDeletedApplicationIds = new Set<string>();
+let privateRosterRevision = 0;
 
 export type ReadFailureStatus = 'quota-exceeded' | 'permission-denied' | 'unavailable' | 'error';
 export type ApplicationReadStatus = 'idle' | 'loading' | 'cache' | 'server' | ReadFailureStatus;
@@ -135,6 +140,17 @@ export function subscribeApplications(
   const appsRef = collection(db, collectionName);
 
   let active = true;
+  let fallbackRevision = 0;
+  const restoreFallback = () => {
+    const localRevision = ++fallbackRevision;
+    const serverRevision = privateRosterRevision;
+    onUpdate(loadLocalApplications().filter(app => !DEMO_APP_IDS.has(app.id) && !pendingDeletedApplicationIds.has(normalizeApplicationId(app.id))));
+    void loadApplicationsWithFallback().then(rows => {
+      if (active && localRevision === fallbackRevision && serverRevision === privateRosterRevision) {
+        onUpdate(rows.filter(app => !DEMO_APP_IDS.has(app.id) && !pendingDeletedApplicationIds.has(normalizeApplicationId(app.id))));
+      }
+    }).catch(() => {});
+  };
   // Set up real-time listener with proper error callback as required by skill
   const unsubscribe = onSnapshot(
     appsRef,
@@ -147,10 +163,11 @@ export function subscribeApplications(
         // A partial client cache must not replace the administrator's complete
         // last server-confirmed register.
         if (isAdmin) {
-          onUpdate(loadLocalApplications().filter((a) => !DEMO_APP_IDS.has(a.id)));
+          restoreFallback();
           return;
         }
       }
+      ++fallbackRevision; ++privateRosterRevision;
       const remoteApps: ScholarshipApplication[] = [];
       const snapshotIds = new Set<string>();
 
@@ -211,7 +228,7 @@ export function subscribeApplications(
       onStatus?.(firestoreReadErrorStatus(error));
       if (onError) onError(error);
       // Never fall back to full private records for a public visitor.
-      onUpdate(isAdmin ? loadLocalApplications().filter((a) => !DEMO_APP_IDS.has(a.id)) : []);
+      restoreFallback();
     }
   );
 
@@ -230,15 +247,33 @@ export async function previewClearApplicationsOnline(academicYear: string): Prom
 
 export async function clearAllApplicationsOnline(preview: ClearApplicationsPreview, confirmation: string): Promise<ClearApplicationsResult> {
   if (!preview || confirmation !== preview.confirmation) throw new Error('ต้องตรวจสอบปีและพิมพ์ข้อความยืนยันให้ตรงก่อนลบ');
+  const generation = privateCacheGeneration();
   for (let attempt=0;attempt<100;attempt++) {
     const response = await httpsCallable(functions, 'clearApplications')({mode:'confirm',operationId:preview.operationId,confirmation});
     const result = response.data as ClearApplicationsResult;
     if (!result || result.operationId !== preview.operationId || result.academicYear !== preview.academicYear || result.count !== preview.count || !Number.isSafeInteger(result.deleted) || !Number.isSafeInteger(result.skipped) || result.deleted < 0 || result.skipped < 0 || result.deleted+result.skipped > preview.count || !['running','complete'].includes(result.status)) throw new Error('ยังยืนยันผลการลบจากระบบไม่ได้ กรุณาลองยืนยันรายการเดิมอีกครั้ง');
     if (result.status !== 'complete') continue;
     if (result.deleted+result.skipped !== preview.count) throw new Error('ระบบยังดำเนินการรายการนี้ไม่ครบ กรุณาตรวจสอบอีกครั้ง');
-    const cached = loadLocalApplications();
-    safeSetApplicationsLocalStorage(cached.filter(app=>app.academicYear!==preview.academicYear));
-    await Promise.all(cached.filter(app=>app.academicYear===preview.academicYear).map(app=>deleteAppIndexedDB(app.id))).catch(error=>console.warn('Server clear confirmed; local cache cleanup failed:',error));
+    if (!isPrivateCacheAuthorized() || generation !== privateCacheGeneration()) return result;
+    const revision = ++privateRosterRevision;
+    let survivors: ScholarshipApplication[] = [];
+    try {
+      const snapshot = await getDocsFromServer(collection(db, APPLICATIONS_COLLECTION));
+      snapshot.forEach(row => {
+        const data = row.data() as ScholarshipApplication;
+        const id = normalizeApplicationId(row.id);
+        if (!DEMO_APP_IDS.has(id)) survivors.push({...data,id});
+      });
+    } catch (error) {
+      // The frozen server cohort can skip recreated rows and exclude new rows.
+      // Without a fresh register we cannot infer which cached generations died.
+      // Invalidate both stores and let the restarted listener refill them.
+      console.warn('Server clear confirmed; refreshing local register failed:', error);
+    }
+    if (isPrivateCacheAuthorized() && generation === privateCacheGeneration() && revision === privateRosterRevision) {
+      safeSetApplicationsLocalStorage(survivors);
+      await replaceAppsIndexedDB(survivors);
+    }
     return result;
   }
   throw new Error('รายการลบยังดำเนินการอยู่ กรุณาลองยืนยันรายการเดิมอีกครั้ง');
@@ -323,6 +358,7 @@ export function subscribeTimelineConfig(
 
   const unsubscribe = onSnapshot(
     docRef,
+    { includeMetadataChanges: true },
     (snapshot) => {
       if (snapshot.metadata.hasPendingWrites) return;
       if (snapshot.metadata.fromCache) { onStatus?.('cache'); return; }

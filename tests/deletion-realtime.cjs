@@ -6,12 +6,12 @@ const { stripTypeScriptTypes } = require('node:module');
 
 const raw = stripTypeScriptTypes(fs.readFileSync('src/services/firebaseService.ts', 'utf8'));
 const source = raw.replace(/import[\s\S]*?from ['"]([^'"]+)['"];?/g, (_match, id) => {
-  if (id === 'firebase/firestore') return `const {collection,doc,onSnapshot,setDoc}=require('${id}');`;
+  if (id === 'firebase/firestore') return `const {collection,doc,onSnapshot,setDoc,getDocsFromServer}=require('${id}');`;
   if (id === 'firebase/functions') return `const {getFunctions,httpsCallable}=require('${id}');`;
   if (id === '../firebase') return `const {db,handleFirestoreError,OperationType}=require('${id}');`;
-  if (id === '../data/scholarshipData') return `const {loadApplications:loadLocalApplications,saveApplication:saveLocalApplication,loadTimelineConfig:loadLocalTimelineConfig,saveTimelineConfig:saveLocalTimelineConfig,normalizeTimelineConfig}=require('${id}');`;
+  if (id === '../data/scholarshipData') return `const {loadApplications:loadLocalApplications,loadApplicationsWithFallback,saveApplication:saveLocalApplication,loadTimelineConfig:loadLocalTimelineConfig,saveTimelineConfig:saveLocalTimelineConfig,normalizeTimelineConfig}=require('${id}');`;
   if (id === '../utils/applicationSubmission') return `const {validateSubmissionSize}=require('${id}');`;
-  if (id === '../utils/offlineStorage') return `const {safeSetApplicationsLocalStorage,saveAppsIndexedDB,deleteAppIndexedDB,clearAppsIndexedDB}=require('${id}');`;
+  if (id === '../utils/offlineStorage') return `const {safeSetApplicationsLocalStorage,replaceAppsIndexedDB,saveAppsIndexedDB,deleteAppIndexedDB,clearAppsIndexedDB,privateCacheGeneration,isPrivateCacheAuthorized}=require('${id}');`;
   return '';
 }).replace(/export /g, '') + '\nmodule.exports={deleteApplicationOnline,clearAllApplicationsOnline,previewClearApplicationsOnline};';
 
@@ -21,8 +21,10 @@ function setup({ rejectDelete = false, rejectClear = false } = {}) {
     ['FSS-2568-011', { id: 'FSS-2568-011', studentId: 's2',academicYear:'2568' }],
   ]);
   let cache = Array.from(documents.values());
+  let idb = [...cache], generation=1;
   const firestore = {
     collection: () => ({}),
+    getDocsFromServer: async()=>({forEach:fn=>Array.from(documents.values()).forEach(row=>fn({id:row.id,data:()=>row}))}),
     doc: () => ({}),
     onSnapshot: () => () => {}, setDoc: async () => {},
   };
@@ -54,12 +56,12 @@ function setup({ rejectDelete = false, rejectClear = false } = {}) {
     require: id => id === 'firebase/firestore' ? firestore
       : id === 'firebase/functions' ? functionsModule
         : id === '../firebase' ? { db: {}, handleFirestoreError: () => {}, OperationType: { GET: 'get', WRITE: 'write' } }
-          : id === '../data/scholarshipData' ? { loadApplications: () => cache, saveApplication: () => {}, loadTimelineConfig: () => ({}), saveTimelineConfig: () => {}, normalizeTimelineConfig: x => x }
-            : id === '../utils/offlineStorage' ? { safeSetApplicationsLocalStorage: apps => { cache = apps; }, saveAppsIndexedDB: async () => {}, deleteAppIndexedDB: async () => {}, clearAppsIndexedDB: async () => {} }
+          : id === '../data/scholarshipData' ? { loadApplications: () => cache, loadApplicationsWithFallback:async()=>cache, saveApplication: () => {}, loadTimelineConfig: () => ({}), saveTimelineConfig: () => {}, normalizeTimelineConfig: x => x }
+            : id === '../utils/offlineStorage' ? { privateCacheGeneration:()=>generation,isPrivateCacheAuthorized:()=>true,replaceAppsIndexedDB:async apps=>{idb=apps},safeSetApplicationsLocalStorage: apps => { cache = apps; }, saveAppsIndexedDB: async () => {}, deleteAppIndexedDB: async () => {}, clearAppsIndexedDB: async () => {} }
               : id === '../utils/applicationSubmission' ? { validateSubmissionSize: () => {} }
                 : {},
   });
-  return { api: module.exports, cache: () => cache, documents };
+  return { api: module.exports, cache: () => cache, idb:()=>idb, documents, changeUser:()=>generation++ };
 }
 
 test('admin delete via callable removes the target and preserves unrelated applications', async () => {
@@ -81,7 +83,7 @@ test('year clear previews without mutating, then removes only confirmed-year loc
   assert.equal(x.documents.size,2);assert.equal(x.cache().length,2);
   await x.api.clearAllApplicationsOnline(preview,preview.confirmation);
   assert.equal(x.documents.size,1);
-  assert.deepEqual(x.cache().map(app=>app.academicYear),['2568']);
+  assert.deepEqual(Array.from(x.cache(),app=>app.academicYear),['2568']);
 });
 test('clear without preview never invokes the destructive callable', async () => {
   const x=setup();await assert.rejects(x.api.clearAllApplicationsOnline());assert.equal(x.documents.size,2);assert.equal(x.cache().length,2);
@@ -91,4 +93,19 @@ test('denied confirmed-year clear preserves local records', async () => {
   const preview=await x.api.previewClearApplicationsOnline('2569');
   await assert.rejects(x.api.clearAllApplicationsOnline(preview,preview.confirmation), /permission-denied/);
   assert.equal(x.cache().length, 2);
+});
+
+test('confirmed clear refreshes both caches from authoritative survivors, including new and recreated same-year identities',async()=>{
+ const x=setup();const preview=await x.api.previewClearApplicationsOnline('2569');
+ x.documents.set('FSS-2569-later',{id:'FSS-2569-later',academicYear:'2569',fullName:'Later submission'});
+ x.documents.set('FSS-2569-recreated',{id:'FSS-2569-recreated',academicYear:'2569',fullName:'New generation'});
+ await x.api.clearAllApplicationsOnline(preview,preview.confirmation);
+ const want=['FSS-2568-011','FSS-2569-later','FSS-2569-recreated'];
+ assert.deepEqual(Array.from(x.cache(),x=>x.id).sort(),want);assert.deepEqual(Array.from(x.idb(),x=>x.id).sort(),want);
+});
+
+test('clear acknowledgement from a previous admin session cannot replace the current session cache',async()=>{
+ const x=setup();const preview=await x.api.previewClearApplicationsOnline('2569');
+ const pending=x.api.clearAllApplicationsOnline(preview,preview.confirmation);x.changeUser();await pending;
+ assert.equal(x.cache().length,2);assert.equal(x.idb().length,2);
 });

@@ -14,6 +14,15 @@ const submissionFields = new Set([
   'reasonForApplying', 'scholarshipFundUsagePlan',
 ]);
 
+// A public retry acknowledges only applicant-supplied fields. Review fields,
+// future private metadata and staff update times must never cross this boundary.
+export function submissionReceipt(saved: Record<string, unknown>, id: string): Record<string, unknown> {
+  return {
+    ...Object.fromEntries(Object.entries(saved).filter(([key]) => submissionFields.has(key))),
+    id, status: 'submitted', updatedAt: saved.createdAt,
+  };
+}
+
 export const requiredStrings: Record<string, number> = {
   id: 64, submissionToken: 96, createdAt: 64, updatedAt: 64, academicYear: 10,
   fullName: 200, studentId: 30, department: 100, studyYear: 50, phone: 30,

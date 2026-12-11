@@ -1,3 +1,4 @@
+import { preparePublicationWrite } from './applicationVisibilityService.js';
 import { canonicalDepartment, OFFICIAL_DEPARTMENTS } from './departments.js';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { writeScholarshipAudit } from './scholarshipAudit.js';
@@ -197,7 +198,9 @@ export function createApplicationUpdateService({ db, now }: { db: Firestore; now
         const application: Record<string, unknown> = { ...existing, ...parsed.changes, updatedAt };
         for (const key of parsed.clearFields) { write[key] = FieldValue.delete(); delete application[key]; }
         validatePayloadSize(application, existing);
+        const publish = await preparePublicationWrite(db, transaction, ref.id, application);
         transaction.update(ref, write);
+        publish();
         writeScholarshipAudit(transaction, audit, actor, { action: 'update_application', target: ref.id, details: { updatedFields: Object.keys(parsed.changes), clearedFields: parsed.clearFields } });
         return { ...application, id: application.id ?? ref.id };
       });
