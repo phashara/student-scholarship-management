@@ -14,6 +14,8 @@ assert.match(endpoint || '', /^(127\.0\.0\.1|localhost):\d+$/, 'needs a loopback
 const projectId = 'demo-scholarship-taxaccess';
 const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
 let app, db, service;
+let asked = [];
+let missingObject = false;
 
 const actor = (claims) => ({ uid: 'u-' + Object.keys(claims).join('-'), email: 'staff@nu.ac.th', claims });
 const donationAdmin = actor({ email_verified: true, donation_admin: true });
@@ -69,7 +71,26 @@ let donationId, track2Id;
 before(() => {
   app = initializeApp({ projectId }, 'donation-tax-access');
   db = getFirestore(app, databaseId);
-  service = createDonationService({ db });
+  // A stand-in for the bucket: this suite has no Admin Storage, and what is
+  // worth pinning here is not Google's download code but which path the
+  // service asks for, that the read is audited, and how a missing object is
+  // reported. The stub records the path so the first of those is checkable.
+  asked = [];
+  service = createDonationService({
+    db,
+    bucket: () => ({
+      file: (path) => {
+        asked.push(path);
+        return {
+          download: async () => {
+            if (missingObject) throw new Error('No such object');
+            return [Buffer.from('slip-bytes')];
+          },
+          getMetadata: async () => [{ contentType: 'image/jpeg' }],
+        };
+      },
+    }),
+  });
 });
 after(async () => { await db?.terminate(); if (app) await deleteApp(app); });
 
@@ -78,6 +99,8 @@ beforeEach(async () => {
     `http://${endpoint}/emulator/v1/projects/${projectId}/databases/${databaseId}/documents`,
     { method: 'DELETE' });
   assert.equal(res.ok, true, await res.text());
+  missingObject = false;
+  asked = [];
   donationId = (await service.submit(anon, payload('tax_deduction', randomUUID(), 0x20))).donationId;
   track2Id = (await service.submit(anon, payload('no_tax_deduction', randomUUID(), 0x41))).donationId;
 });
@@ -153,4 +176,50 @@ test('reading twice leaves two separate records', async () => {
   const logs = await auditFor(donationId, 'read_tax_details');
   assert.equal(logs.length, 2);
   assert.deepEqual(logs.map((l) => l.actorUid).sort(), ['u-email_verified-admin', 'u-email_verified-donation_admin']);
+});
+
+// The A4 form fetched the slip straight from the bucket with getBlob, which
+// only works once someone sets a CORS rule on it by hand. That prerequisite
+// has blocked the system for days, and a staff member who never gets it would
+// print every form with an empty slip box. Reading the bytes through a
+// callable removes the prerequisite entirely -- and makes the read auditable,
+// which direct bucket access never was, though the image shows the donor's
+// name and bank account just as the tax record does.
+test('a staff member can read the slip image through the callable', async () => {
+  const stored = (await db.doc(`donations/${donationId}`).get()).get('slipStoragePath');
+  const out = await service.getSlipImage(donationAdmin, { donationId });
+
+  assert.deepEqual([...asked], [stored], 'read a path other than the one on the donation');
+  assert.equal(Buffer.from(out.base64, 'base64').toString(), 'slip-bytes');
+  assert.equal(out.contentType, 'image/jpeg');
+});
+
+test('an object missing from the bucket is reported, not a blank box', async () => {
+  missingObject = true;
+  await assert.rejects(() => service.getSlipImage(donationAdmin, { donationId }),
+    (e) => e.code === 'not-found' && /สลิปหายไป/.test(e.message));
+});
+
+test('reading the slip is audited, like reading the tax record', async () => {
+  await service.getSlipImage(donationAdmin, { donationId });
+  const logs = await db.collection('audit_logs')
+    .where('target', '==', donationId).where('action', '==', 'read_slip_image').get();
+  assert.equal(logs.size, 1);
+  assert.equal(logs.docs[0].get('actorEmail'), donationAdmin.email);
+});
+
+test('nobody without the donation claim can read a slip', async () => {
+  for (const who of [anon, scholarshipAdmin, unverified]) {
+    await assert.rejects(() => service.getSlipImage(who, { donationId }),
+      (e) => e.code === 'permission-denied');
+  }
+});
+
+test('a donation that does not exist is reported, not thrown as internal', async () => {
+  // Well-formed but absent: a malformed id is refused earlier, by the id
+  // check, and would not exercise this branch.
+  const absent = donationId.slice(0, -1) + (donationId.endsWith('a') ? 'b' : 'a');
+  await assert.rejects(() => service.getSlipImage(donationAdmin, { donationId: absent }),
+    (e) => e.code === 'not-found');
+  assert.deepEqual([...asked], [], 'the bucket was touched for a donation that is not there');
 });

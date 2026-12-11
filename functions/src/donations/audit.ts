@@ -23,6 +23,7 @@ export type DonationAuditEntry = {
     | 'upsert_fund'
     | 'read_amendments'
     | 'slip_storage_failed'
+    | 'read_slip_image'
     | 'print_intake_form'
     | 'attach_slip';
   target: string;

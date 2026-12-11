@@ -107,5 +107,31 @@ test('no staff callable reads its claims straight off the ID token', () => {
   // updateDonationWorkflowStatus. The two public ones (submitDonation,
   // createSlipUploadUrl) take no actor at all.
   const uses = (src.match(/await staffActor\(request\)/g) || []).length;
-  assert.equal(uses, 7, `expected 7 staff callables to verify the session, found ${uses}`);
+  assert.equal(uses, 8, `expected 8 staff callables to verify the session, found ${uses}`);
+});
+
+// The 503 the faculty hit when saving the first fund. verifiedStaffActor
+// swallowed whatever Auth returned and raised a bare "try again", so a
+// service account that cannot read Auth users looked exactly like a network
+// blip — and told staff to retry forever. The cause has to reach the operator
+// without the caller's identifiers reaching the log.
+test('an Auth outage records its cause for the operator, without the caller identity', async () => {
+  const logged = [];
+  const auth = {
+    getUser: async () => {
+      const e = new Error('Permission denied on resource project.');
+      e.code = 'auth/insufficient-permission';
+      throw e;
+    },
+  };
+
+  await assert.rejects(
+    () => verifiedStaffActor(auth, request(), { error: (...args) => logged.push(args) }),
+    (e) => e.code === 'unavailable',
+  );
+
+  assert.equal(logged.length, 1, 'the Auth failure was never logged');
+  const written = JSON.stringify(logged[0]);
+  assert.match(written, /auth\/insufficient-permission/, 'the log does not name the Auth error code');
+  assert.doesNotMatch(written, /staff@nu\.ac\.th|u1/, 'the log carries the caller identity');
 });
