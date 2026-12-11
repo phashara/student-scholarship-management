@@ -115,6 +115,16 @@ export const submitDonation = onCall(
         // The donation is recorded and the staff member can still work from the
         // printed form, so this must not fail the donor's submission. It is
         // flagged on the document so the admin list can show it.
+        //
+        // Logged as a plain string as well, because the Firestore flag was the
+        // only record of this and nobody was reading it: the function log
+        // showed a clean submitDonation while the donor's slip was gone.
+        // Structured payloads render as empty lines in `functions:log`, so the
+        // message has to be text to be readable at all.
+        console.error(
+          `[donation] slip save failed id=${result.donationId} `
+          + `path=${result.slipStoragePath} reason=${String((error as Error)?.message || error)}`,
+        );
         await service().recordSlipStorageFailure(
           result.donationId, String((error as Error)?.message || error));
       }

@@ -155,6 +155,15 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
           <p className="mt-4 rounded-xl border border-[#FF9500] bg-[#FFF8EC] p-3 text-sm">
             ดึงภาพสลิปไม่สำเร็จ แบบฟอร์มจะพิมพ์โดยเว้นช่องสลิปไว้
             กรุณาแนบสำเนาสลิปด้วยตนเอง หรือตรวจสอบกับผู้บริจาคว่าแนบสลิปสำเร็จหรือไม่
+            {donation.slipStorageError && (
+              <span className="mt-2 block break-words text-xs text-[#C2410C]">
+                ระบบบันทึกไฟล์สลิปลงที่เก็บถาวรไม่สำเร็จตอนที่ผู้บริจาคส่งเข้ามา
+                จึงไม่มีไฟล์ให้ดึง ต้องขอสลิปใหม่จากผู้บริจาค
+                <span className="mt-1 block break-words font-mono">
+                  {donation.slipStorageError}
+                </span>
+              </span>
+            )}
             {slipError && (
               <span className="mt-2 block break-words font-mono text-xs text-[#6C6C70]">
                 สาเหตุ: {slipError}

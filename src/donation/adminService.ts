@@ -25,6 +25,10 @@ export type DonationRow = {
   hasTaxDetails: boolean;
   taxTrack: string;
   slipStoragePath: string;
+  /** Set by submitDonation when the slip never reached its final place in the
+   *  bucket. The only record of why an image is missing, and until now nothing
+   *  displayed it. */
+  slipStorageError?: string;
   staffNotes?: string | null;
   internalMemoRef?: string | null;
   amendmentCount?: number;

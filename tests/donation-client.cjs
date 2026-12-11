@@ -437,3 +437,15 @@ test('the slip failure shows the underlying reason instead of swallowing it', ()
   assert.match(modal, /\{slipError/, 'the slip error reason is never rendered');
   assert.match(modal, /console\.error/, 'the slip error never reaches the console');
 });
+
+// The slip fetch returned functions/not-found: the object is not in the bucket.
+// submitDonation already handles that case -- it writes slipStorageError on the
+// donation when the final save throws -- but nothing ever showed that field, so
+// the one record of why the slip is gone sat in Firestore unread while both the
+// donor's slip and the reason were effectively lost.
+test('a donation carries its slip storage error, and the print modal shows it', () => {
+  const service = fs.readFileSync('src/donation/adminService.ts', 'utf8');
+  assert.match(service, /slipStorageError\?:\s*string/, 'DonationRow drops the stored reason');
+  const modal = fs.readFileSync('src/donation/admin/DonationIntakePrintModal.tsx', 'utf8');
+  assert.match(modal, /donation\.slipStorageError/, 'the print modal never shows the stored reason');
+});
