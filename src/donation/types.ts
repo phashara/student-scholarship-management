@@ -45,4 +45,15 @@ export type SubmitDonationResult = {
   referenceCode: string;
   donationId: string;
   amountThaiText: string;
+  /** The figures as the record holds them. A replayed token returns the stored
+   *  donation, which staff may have amended, so the donor's slip is printed
+   *  from these rather than from what the form still shows. */
+  amountSatang: number;
+  transferDate: string;
+  transferTime: string;
+  donorDisplayName: string;
+  /** Whether the donor's slip image actually reached the bucket. False means
+   *  the donation is recorded but its evidence is not, and the donor has to be
+   *  told rather than shown a printable slip that implies otherwise. */
+  slipStored: boolean;
 };

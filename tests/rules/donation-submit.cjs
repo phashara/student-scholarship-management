@@ -231,3 +231,34 @@ test('the submit rate limit matches the figure the spec chose', () => {
   const src = require('node:fs').readFileSync('functions/src/donations/index.ts', 'utf8');
   assert.ok(/enforceDonationRateLimit\(request, 'submit', 30,/.test(src));
 });
+
+// The thank-you slip is the donor's only artifact: no email, no later lookup.
+// It printed the digits the donor had typed beside the words the server had
+// written, which agree on a first submission and disagree the moment the
+// record is amended and the same token is submitted again. A slip that
+// contradicts the record is worse than no slip, so the figures it prints have
+// to come from the record.
+test('a replayed submission returns the record figures, not the ones sent again', async () => {
+  const token = '11111111-2222-3333-4444-555555555555';
+  const first = await submit({ token });
+  await db.doc(`donations/${first.donationId}`).set({
+    amountSatang: 25000, transferDate: '2026-12-10', donorDisplayName: 'ชื่อที่เจ้าหน้าที่แก้',
+  }, { merge: true });
+
+  const replay = await submit({ token });
+
+  assert.equal(replay.donationId, first.donationId, 'a replay must not create a second donation');
+  assert.equal(replay.amountSatang, 25000, 'the replay echoed the amount sent instead of the stored one');
+  assert.equal(replay.transferDate, '2026-12-10');
+  assert.equal(replay.donorDisplayName, 'ชื่อที่เจ้าหน้าที่แก้');
+  assert.match(replay.amountThaiText, /สองร้อยห้าสิบบาท/);
+});
+
+test('a first submission returns the figures it stored', async () => {
+  const out = await submit({ token: '99999999-8888-7777-6666-555555555555' });
+  const stored = await getDonation(out.donationId);
+  assert.equal(out.amountSatang, stored.amountSatang);
+  assert.equal(out.transferDate, stored.transferDate);
+  assert.equal(out.transferTime, stored.transferTime);
+  assert.equal(out.donorDisplayName, stored.donorDisplayName);
+});

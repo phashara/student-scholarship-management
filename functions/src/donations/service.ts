@@ -168,6 +168,22 @@ export type SubmitResult = {
   donationId: string;
   referenceCode: string;
   amountThaiText: string;
+  /**
+   * The figures as the record holds them, which is not always what was just
+   * sent: a replayed token returns the stored donation, and staff may have
+   * amended it since. The donor's thank-you slip is printed from these, so
+   * that it can never disagree with the donation it stands for.
+   */
+  amountSatang: number;
+  transferDate: string;
+  transferTime: string;
+  donorDisplayName: string;
+  /**
+   * For a replayed token: whether the stored donation already has its slip in
+   * the bucket. A replay of a donation whose slip write was refused must not
+   * report success just because the record exists.
+   */
+  slipStoredAlready: boolean;
   slipStoragePath: string;
   slipMimeType: string;
   /** false when an identical submissionToken had already been recorded. */
@@ -235,6 +251,11 @@ export function createDonationService(deps: DonationServiceDeps) {
           donationId,
           referenceCode: String(data.referenceCode),
           amountThaiText: amountToThaiText(Number(data.amountSatang)),
+          amountSatang: Number(data.amountSatang),
+          transferDate: String(data.transferDate || ''),
+          transferTime: String(data.transferTime || ''),
+          donorDisplayName: String(data.donorDisplayName || ''),
+          slipStoredAlready: !data.slipStorageError,
           slipStoragePath: String(data.slipStoragePath || ''),
           slipMimeType: String(data.slipMimeType || 'image/jpeg'),
           created: false,
@@ -320,6 +341,13 @@ export function createDonationService(deps: DonationServiceDeps) {
         donationId,
         referenceCode,
         amountThaiText: amountToThaiText(donation.amountSatang),
+        amountSatang: donation.amountSatang,
+        transferDate: donation.transferDate,
+        transferTime: donation.transferTime,
+        donorDisplayName: donation.donorDisplayName,
+        // The object is written after this transaction commits, so at this
+        // point nothing is stored yet; the caller decides.
+        slipStoredAlready: false,
         slipStoragePath,
         slipMimeType: imageType,
         created: true,
