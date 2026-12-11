@@ -37,6 +37,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
 
   useEffect(() => {
     let cancelled = false;
+    setState('loading'); setError(null); setHtml(null); setSlipMissing(false); setSlipError(null);
 
     (async () => {
       try {
@@ -182,7 +183,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
             {error && <p className="mt-2 text-sm text-[#FF3B30]">{error}</p>}
             <button type="button" onClick={print}
               className="mt-4 w-full rounded-xl bg-[#007AFF] px-4 py-3 font-semibold text-white">
-              พิมพ์ / บันทึกเป็น PDF
+              {slipMissing ? 'พิมพ์แบบฟอร์มโดยไม่มีสลิป' : 'พิมพ์ / บันทึกเป็น PDF'}
             </button>
           </>
         )}

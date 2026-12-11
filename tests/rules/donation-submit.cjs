@@ -231,3 +231,12 @@ test('the submit rate limit matches the figure the spec chose', () => {
   const src = require('node:fs').readFileSync('functions/src/donations/index.ts', 'utf8');
   assert.ok(/enforceDonationRateLimit\(request, 'submit', 30,/.test(src));
 });
+
+test('same token with different image cannot replace or falsely confirm the original slip',async()=>{
+ const first=await submit();await assert.rejects(()=>submit({slipFiller:99}),{code:'failed-precondition'});assert.equal(await countDonations(),1);assert.equal((await getDonation(first.donationId)).slipStoragePath,first.slipStoragePath);
+});
+test('stored slip confirmation clears the failure atomically, audits once, and survives a late failed attempt',async()=>{
+ const result=await submit();await service.recordSlipStorageFailure(result.donationId,'temporary denied');const stored=await getDonation(result.donationId);
+ await service.recordSlipStored(result.donationId,result.slipStoragePath,stored.slipSha256);await service.recordSlipStored(result.donationId,result.slipStoragePath,stored.slipSha256);await service.recordSlipStorageFailure(result.donationId,'late failure');
+ const after=await getDonation(result.donationId);assert.equal(after.slipStorageStatus,'stored');assert.equal(after.slipStorageError,undefined);assert.equal((await auditFor(result.donationId)).filter(x=>x.action==='slip_stored').length,1);assert.equal(after.amountSatang,stored.amountSatang);
+});

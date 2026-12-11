@@ -22,7 +22,7 @@ export type DonationAuditEntry = {
     | 'release_slip_hash'
     | 'upsert_fund'
     | 'read_amendments'
-    | 'slip_storage_failed'
+    | 'slip_storage_failed' | 'slip_stored'
     | 'read_slip_image'
     | 'print_intake_form'
     | 'attach_slip';

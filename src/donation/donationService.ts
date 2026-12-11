@@ -16,11 +16,6 @@ const REGION = 'asia-southeast1';
 const app = getApp();
 const functions = getFunctions(app, REGION);
 
-const callCreateSlipUploadUrl = httpsCallable<
-  { contentType: string },
-  { uploadUrl: string | null; stagingPath: string; expiresAt: string; contentType: string }
->(functions, 'createSlipUploadUrl');
-
 const callSubmitDonation = httpsCallable<
   { donation: unknown; slip: { stagingPath: string } | { bytesBase64: string } },
   SubmitDonationResult
@@ -92,36 +87,24 @@ function toCallablePayload(input: DonationFormInput) {
  * exactly why the caller holds onto the token across retries (see
  * DonationForm). The server keys the donation on it.
  *
- * Two upload routes: a v4 signed URL when the deployment has the IAM grant for
- * it (prerequisite P3), and otherwise the bytes travel inside the callable.
- * The fallback is not dead code -- it is what runs if that grant is missing.
+ * The resized bytes travel inside the existing callable. The response confirms
+ * both the donation and its stored image; a pending image keeps the same token.
  */
 export async function submitDonation(
   input: DonationFormInput,
   slipFile: File,
   submissionToken?: string,
 ): Promise<SubmitDonationResult> {
-  const { blob, contentType } = await resizeSlipImage(slipFile);
+  const { blob } = await resizeSlipImage(slipFile);
   const donation = toCallablePayload(input);
   if (submissionToken) donation.submissionToken = submissionToken;
 
-  let slip: { stagingPath: string } | { bytesBase64: string };
-  try {
-    const { data } = await callCreateSlipUploadUrl({ contentType });
-    if (!data.uploadUrl) throw new Error('no signed url');
-    const response = await fetch(data.uploadUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': contentType },
-      body: blob,
-    });
-    if (!response.ok) throw new Error(`upload failed with ${response.status}`);
-    slip = { stagingPath: data.stagingPath };
-  } catch {
-    slip = { bytesBase64: await blobToBase64(blob) };
-  }
+  // A bounded image travels with the callable, using the same App Check and
+  // receipt acknowledgement. No signed-URL/CORS failure is silently hidden.
+  const slip = { bytesBase64: await blobToBase64(blob) };
 
   const { data } = await callSubmitDonation({ donation, slip });
-  return data;
+  return { ...data, slipStored: data.slipStored === true };
 }
 
 /**

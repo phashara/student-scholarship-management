@@ -45,6 +45,8 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [pendingReference, setPendingReference] = useState<string | null>(null);
+  const pendingSubmission = useRef<{input: DonationFormInput; file: File} | null>(null);
 
   /**
    * Minted once and reused for every retry of the same gift.
@@ -67,34 +69,36 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setTouched(true);
-    setFailure(null);
-    if (Object.keys(errors).length > 0) {
+    setTouched(true); setFailure(null);
+    if (!pendingSubmission.current && Object.keys(errors).length > 0) {
       document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    if (!slip) {
-      setFailure('กรุณาแนบสลิปการโอนเงิน');
-      return;
-    }
+    const selected = pendingSubmission.current?.file ?? slip;
+    if (!selected) { setFailure('กรุณาแนบสลิปการโอนเงิน'); return; }
+    const snapshot = pendingSubmission.current ?? {input: structuredClone(value), file: selected};
     setBusy(true);
     try {
-      const result = await submitDonation(value, slip, submissionToken.current);
-      onDone(result, value);
+      const result = await submitDonation(snapshot.input, snapshot.file, submissionToken.current);
+      if (result.slipStored !== true) {
+        pendingSubmission.current = snapshot; setPendingReference(result.referenceCode);
+        setFailure(`บันทึกรายการ ${result.referenceCode} แล้ว แต่ยังเก็บภาพสลิปไม่สำเร็จ กรุณาเก็บไฟล์นี้ไว้และกดลองบันทึกสลิปอีกครั้ง ระบบจะใช้รายการเดิมและไม่สร้างยอดบริจาคซ้ำ`);
+        return;
+      }
+      onDone(result, snapshot.input);
     } catch (error) {
-      // Kept on screen with the form intact: the donor's typing is the one
-      // thing that cannot be recovered, and the token above makes a retry safe.
-      setFailure(
-        (error as { message?: string })?.message
-          || 'บันทึกการบริจาคไม่สำเร็จ กรุณาลองกดบันทึกอีกครั้ง',
-      );
-    } finally {
-      setBusy(false);
-    }
+      const code = (error as {code?: string})?.code;
+      const rejectedBeforeCommit = ['functions/invalid-argument','functions/failed-precondition','functions/not-found','functions/permission-denied','functions/unauthenticated'].includes(code || '');
+      if (!pendingSubmission.current && !rejectedBeforeCommit) {
+        pendingSubmission.current = snapshot; setPendingReference('ยังไม่ได้รับเลขอ้างอิง');
+      }
+      setFailure((error as {message?: string})?.message || 'ยังยืนยันการบันทึกไม่ได้ กรุณาลองอีกครั้ง ระบบจะใช้รายการเดิม');
+    } finally { setBusy(false); }
   };
 
   return (
     <form onSubmit={onSubmit} className="space-y-6" noValidate>
+      <fieldset disabled={busy || !!pendingReference} className="space-y-6">
       <Row label="กองทุนที่ต้องการบริจาค" error={shown.fundId} required>
         <select
           className={field}
@@ -305,6 +309,8 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
         </p>
       </div>
 
+      </fieldset>
+
       {failure && (
         <div className="rounded-xl border border-[#FF3B30] bg-[#FFF5F5] p-4 text-sm text-[#C62828]">
           {failure}
@@ -316,7 +322,7 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
         disabled={busy}
         className="w-full rounded-xl bg-[#007AFF] px-4 py-3 text-base font-semibold text-white disabled:opacity-60"
       >
-        {busy ? 'กำลังบันทึก...' : 'บันทึกการบริจาค'}
+        {busy ? 'กำลังบันทึก...' : pendingReference ? 'ลองบันทึกสลิปอีกครั้ง' : 'บันทึกการบริจาค'}
       </button>
     </form>
   );

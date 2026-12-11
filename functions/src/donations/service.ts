@@ -1,3 +1,4 @@
+import { storageReadError } from './slipStorage.js';
 import { randomUUID } from 'node:crypto';
 import { getStorage } from 'firebase-admin/storage';
 import type { Bucket } from '@google-cloud/storage';
@@ -231,6 +232,7 @@ export function createDonationService(deps: DonationServiceDeps) {
       if (existing.exists) {
         // The same token arriving twice is a retry, not a second gift.
         const data = existing.data() as DocumentData;
+        if (data.slipSha256 !== slipHash) throw new HttpsError('failed-precondition', 'กรุณาใช้ไฟล์สลิปเดิมสำหรับการลองบันทึกรายการนี้อีกครั้ง');
         return {
           donationId,
           referenceCode: String(data.referenceCode),
@@ -383,10 +385,8 @@ export function createDonationService(deps: DonationServiceDeps) {
     let bytes: Buffer;
     try {
       [bytes] = await file.download();
-    } catch {
-      // The donation says there is a slip and the object is gone: the
-      // operator needs to know that, not a blank box on the form.
-      throw new HttpsError('not-found', 'ไฟล์สลิปหายไปจากที่เก็บ กรุณาติดต่อผู้ดูแลระบบ');
+    } catch (error) {
+      throw storageReadError(error);
     }
 
     const [metadata] = await file.getMetadata().catch(() => [{ contentType: '' }] as const);
@@ -897,13 +897,28 @@ export function createDonationService(deps: DonationServiceDeps) {
    * have known. Staff need the slip to attach to the memo, so this is the
    * thing somebody has to go and fix.
    */
+  async function recordSlipStored(donationId: string, path: string, expectedHash: string): Promise<void> {
+    const ref = db.doc(`donations/${donationId}`);
+    await db.runTransaction(async tx => {
+      const snapshot = await tx.get(ref);
+      const data = snapshot.data();
+      if (!data || data.slipStoragePath !== path || data.slipSha256 !== expectedHash) throw new HttpsError('aborted', 'ข้อมูลสลิปเปลี่ยนไป กรุณาตรวจสอบรายการเดิม');
+      if (data.slipStorageStatus === 'stored' && !data.slipStorageError) return;
+      tx.update(ref, {slipStorageStatus: 'stored', slipStorageError: FieldValue.delete(), slipStoredAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()});
+      writeDonationAudit(db, tx, {action:'slip_stored',target:donationId,actorUid:null,actorEmail:null});
+    });
+  }
+
   async function recordSlipStorageFailure(
     donationId: string,
     message: string,
   ): Promise<void> {
     const ref = db.doc(`donations/${donationId}`);
     await db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(ref);
+      if (snapshot.get('slipStorageStatus') === 'stored') return;
       tx.set(ref, {
+        slipStorageStatus: 'pending',
         slipStorageError: message.slice(0, 300),
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
@@ -919,7 +934,7 @@ export function createDonationService(deps: DonationServiceDeps) {
   }
 
   return {
-    submit, getTaxDetails, getSlipImage, recordSlipStorageFailure, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
+    submit, getTaxDetails, getSlipImage, recordSlipStored, recordSlipStorageFailure, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
     enforceIpRateLimit, createSlipUpload,
     upsertFund, syncPublicFundSummary, buildFundQrUpload,
   };

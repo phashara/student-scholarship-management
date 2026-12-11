@@ -6,7 +6,8 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { createDonationService } from './service.js';
 import { getAuth } from 'firebase-admin/auth';
 import { verifiedStaffActor } from './actor.js';
-import { MAX_SLIP_BYTES } from './slip.js';
+import { MAX_SLIP_BYTES, sha256Hex } from './slip.js';
+import { finalizeDonationSlip, storageReadError } from './slipStorage.js';
 
 const databaseId = 'ai-studio-fe3c4a48-112f-4eaf-a043-a8df974c73b0';
 const region = 'asia-southeast1';
@@ -75,60 +76,15 @@ async function resolveSlipBytes(raw: unknown): Promise<{ bytes: Buffer; stagingP
       throw new HttpsError('invalid-argument', 'ตำแหน่งไฟล์สลิปไม่ถูกต้อง');
     }
     const file = getStorage().bucket().file(slip.stagingPath);
-    const [metadata] = await file.getMetadata().catch(() => {
-      throw new HttpsError('not-found', 'ไม่พบไฟล์สลิปที่อัปโหลดไว้');
-    });
+    const [metadata] = await file.getMetadata().catch(error => { throw storageReadError(error); });
     if (Number(metadata.size || 0) > MAX_SLIP_BYTES) {
       throw new HttpsError('invalid-argument', 'ไฟล์สลิปใหญ่เกินกำหนด');
     }
-    const [bytes] = await file.download();
+    const [bytes] = await file.download().catch(error => { throw storageReadError(error); });
     return { bytes, stagingPath: slip.stagingPath };
   }
 
   throw new HttpsError('invalid-argument', 'ไม่พบสลิปการโอนเงิน');
-}
-
-/**
- * Writes the slip to its final place, and the one place that does.
- *
- * The direct write uses the runtime service account's own identity, which on
- * this project has no storage.objects.create on the bucket: the first
- * donations recorded a slip path while the object itself was never written,
- * and the only trace was a Firestore field nobody displayed. The donor's own
- * upload reaches the same bucket through a v4 signed URL and succeeds, so that
- * is the mechanism known to work here -- it is tried when the direct write is
- * refused, rather than leaving the system dependent on a console IAM grant
- * that has to be remembered again on the next project.
- *
- * Returns which route worked, so the log says which one the bucket allows.
- */
-async function saveSlipObject(
-  storagePath: string, bytes: Buffer, contentType: string,
-): Promise<'direct' | 'signed-url'> {
-  const file = getStorage().bucket().file(storagePath);
-  try {
-    await file.save(bytes, { contentType, resumable: false });
-    return 'direct';
-  } catch (refused) {
-    console.error(
-      `[donation] direct slip write refused path=${storagePath} `
-      + `reason=${String((refused as Error)?.message || refused)}`,
-    );
-    const [url] = await file.getSignedUrl({
-      version: 'v4', action: 'write', contentType,
-      expires: Date.now() + 5 * 60 * 1000,
-    });
-    const response = await fetch(url, {
-      method: `PUT`, headers: { 'Content-Type': contentType }, body: new Uint8Array(bytes),
-    });
-    if (!response.ok) {
-      throw new Error(
-        `signed PUT ${response.status} after the direct write was refused: `
-        + String((refused as Error)?.message || refused),
-      );
-    }
-    return 'signed-url';
-  }
 }
 
 export const submitDonation = onCall(
@@ -144,48 +100,20 @@ export const submitDonation = onCall(
       { donation: request.data?.donation, slipBytes: bytes },
     );
 
-    // After the commit, never before: a slip sitting in its final place for a
-    // donation that failed to record would be a file nobody can account for.
-    // A replay (created === false) must not re-upload over the stored slip.
-    if (result.created) {
-      try {
-        const route = await saveSlipObject(result.slipStoragePath, bytes, result.slipMimeType);
-        console.log(`[donation] slip stored id=${result.donationId} via=${route}`);
-        // Tidying up is not part of the slip being safe. This delete needs a
-        // permission of its own, and when it sits in the same try a refused
-        // delete marks a donation as having lost a slip that was just written.
-        if (stagingPath) {
-          await getStorage().bucket().file(stagingPath).delete({ ignoreNotFound: true })
-            .catch((tidyFailure) => {
-              console.error(
-                `[donation] staging slip left behind path=${stagingPath} `
-                + `reason=${String((tidyFailure as Error)?.message || tidyFailure)}`,
-              );
-            });
-        }
-      } catch (error) {
-        // The donation is recorded and the staff member can still work from the
-        // printed form, so this must not fail the donor's submission. It is
-        // flagged on the document so the admin list can show it.
-        //
-        // Logged as a plain string as well, because the Firestore flag was the
-        // only record of this and nobody was reading it: the function log
-        // showed a clean submitDonation while the donor's slip was gone.
-        // Structured payloads render as empty lines in `functions:log`, so the
-        // message has to be text to be readable at all.
-        console.error(
-          `[donation] slip save failed id=${result.donationId} `
-          + `path=${result.slipStoragePath} reason=${String((error as Error)?.message || error)}`,
-        );
-        await service().recordSlipStorageFailure(
-          result.donationId, String((error as Error)?.message || error));
-      }
-    }
+    // A retry can complete a previously missing file under the same receipt.
+    // The service checked the original hash; Storage enforces immutable create.
+    const slipStored = await finalizeDonationSlip({
+      bucket: getStorage().bucket(), storagePath: result.slipStoragePath,
+      bytes, contentType: result.slipMimeType, stagingPath,
+      onStored: () => service().recordSlipStored(result.donationId, result.slipStoragePath, sha256Hex(bytes)),
+      onFailure: message => service().recordSlipStorageFailure(result.donationId, message),
+    });
 
     return {
       referenceCode: result.referenceCode,
       donationId: result.donationId,
       amountThaiText: result.amountThaiText,
+      slipStored,
     };
   },
 );

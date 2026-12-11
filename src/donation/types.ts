@@ -42,6 +42,7 @@ export type PublicFundSummary = {
 };
 
 export type SubmitDonationResult = {
+  slipStored: boolean;
   referenceCode: string;
   donationId: string;
   amountThaiText: string;

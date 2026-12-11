@@ -1,0 +1,7 @@
+# Donation slip reliability repair
+
+User explicitly transfers donation code repair to Codex. Work from latest main including PR25/26; keep current project/namedDB and approved prefix IAM. DN0003 is disposable trial data and its original image no longer exists: report missing honestly; do not fabricate/recover an image or alter its amount/status.
+
+Use the existing bounded base64 callable as the primary slip transport, avoiding browser CORS/signing dependencies. Storage finalization uses runtime IAM and create-only generation preconditions; an identical retry verifies the existing bytes, never overwrites them, and can finish a previously missing slip under the same donation token. Reject a different image for an existing token. Couple stored/pending flags with audits; a late failed attempt must not undo an already stored flag. Return slipStored explicitly; the form retains its file/token and original payload for a pending retry and only opens the success receipt after confirmation. Separate staging cleanup from finalization.
+
+Map actual Storage404 to missing,403 to permission,other failures to unavailable. Reset the print modal on donation switch and label printing without a slip explicitly. No new recovery feature without an original file. Test with clearly marked synthetic data; no real transfer, donor/taxpayer data, confirmed totals or old donation statuses changed. Only named Functions deploy.
