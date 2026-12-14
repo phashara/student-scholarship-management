@@ -154,15 +154,6 @@
   75% { transform: rotate(2.5deg); }
 }
 
-@keyframes mascot-wave {
-  0%, 100% { transform: rotate(0deg); }
-  20% { transform: rotate(-16deg); }
-  35% { transform: rotate(10deg); }
-  50% { transform: rotate(-14deg); }
-  65% { transform: rotate(6deg); }
-  80% { transform: rotate(0deg); }
-}
-
 @keyframes mascot-smile-pop {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.08); }
@@ -210,12 +201,6 @@
   animation: mascot-head-tilt 4.2s ease-in-out infinite;
 }
 
-.mascot-wave-arm {
-  transform-box: fill-box;
-  transform-origin: left center;
-  animation: mascot-wave 3s ease-in-out infinite;
-}
-
 .mascot-smile {
   transform-box: fill-box;
   transform-origin: center;
@@ -230,7 +215,6 @@
   .mascot-sparkle-1,
   .mascot-sparkle-2,
   .mascot-head,
-  .mascot-wave-arm,
   .mascot-smile {
     animation: none;
   }

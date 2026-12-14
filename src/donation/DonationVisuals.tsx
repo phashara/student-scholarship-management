@@ -126,12 +126,6 @@ export const SmilingBoxMascot: React.FC<{ className?: string }> = ({ className =
     <rect x="115" y="106" width="12" height="70" fill="#F26522" />
     <rect x="118" y="106" width="6" height="70" fill="#18181B" />
 
-    {/* Animated waving right arm (friendly greeting gesture) */}
-    <g className="mascot-wave-arm">
-      <path d="M158 134C170 128 178 116 177 104" stroke="#0B5D7A" strokeWidth="4.5" strokeLinecap="round" />
-      <circle cx="177" cy="102" r="5.5" fill="#EEF7FA" stroke="#0B5D7A" strokeWidth="2.5" />
-    </g>
-
     {/* Twin silver NU chest pins on both sashes (matching photo) */}
     <circle cx="79" cy="126" r="4.2" fill="#E5E7EB" stroke="#6B7280" strokeWidth="1.2" />
     <circle cx="79" cy="126" r="1.8" fill="#FFFFFF" />
