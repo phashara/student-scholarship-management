@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   FileCheck2,
+  FileText,
   Landmark,
   Loader2,
   Phone,
@@ -19,6 +20,7 @@ import { TaxTrackFields } from './TaxTrackFields';
 type Props = {
   funds: PublicFundSummary[];
   academicYear: string;
+  onOpenTaxPoster?: () => void;
   onDone: (result: SubmitDonationResult, input: DonationFormInput) => void;
 };
 
@@ -52,7 +54,7 @@ const Row: React.FC<{ label: string; error?: string; required?: boolean; hint?: 
   </div>
 );
 
-export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) => {
+export const DonationForm: React.FC<Props> = ({ funds, academicYear, onOpenTaxPoster, onDone }) => {
   const [value, setValue] = useState<DonationFormInput>(() =>
     empty(academicYear, funds.length === 1 ? funds[0].id : ''),
   );
@@ -235,7 +237,7 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
                 {chosenFund.targetAmount > 0 && (
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#1683B8] to-[#E87524] transition-all duration-500"
+                      className="h-full rounded-full bg-gradient-to-r from-[#0B5D7A] to-[#1683B8] transition-all duration-500"
                       style={{ width: `${fundProgress}%` }}
                     />
                   </div>
@@ -243,16 +245,30 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
               </div>
             )}
 
-            {/* Receipt & Tax Deduction Assurance Box */}
-            <div className="rounded-2xl border border-[#1683B8]/20 bg-[#EEF7FA]/70 p-4 text-xs leading-relaxed text-[#0B5D7A]">
-              <p className="flex items-center gap-1.5 font-['Prompt',sans-serif] font-semibold">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-[#1683B8]" />
-                <span>การออกใบเสร็จรับเงินและลดหย่อนภาษี</span>
-              </p>
-              <p className="mt-1 text-[#374151]">
+            {/* Receipt & Tax Deduction Assurance Box + Poster CTA */}
+            <div className="rounded-2xl border border-[#1683B8]/25 bg-[#EEF7FA]/80 p-4 text-xs leading-relaxed text-[#0B5D7A]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 font-['Prompt',sans-serif] font-bold">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#1683B8]" />
+                  <span>ลดหย่อนภาษีได้ 2 เท่า</span>
+                </p>
+                <span className="rounded-full bg-[#1683B8] px-2 py-0.5 font-['Prompt',sans-serif] text-[10px] font-bold text-white">
+                  2x
+                </span>
+              </div>
+              <p className="mt-1.5 text-[#374151]">
                 คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร ออกใบเสร็จรับเงินและจัดส่งทางไปรษณีย์ให้ผู้บริจาคทุกราย
-                โดยสามารถเลือกใช้สิทธิ์ลดหย่อนภาษีในขั้นตอนที่ 2 ได้ทันที
               </p>
+              {onOpenTaxPoster && (
+                <button
+                  type="button"
+                  onClick={onOpenTaxPoster}
+                  className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#1683B8]/30 bg-white px-3 py-2 text-xs font-semibold text-[#0B5D7A] transition hover:bg-[#F5F7F9]"
+                >
+                  <FileText className="h-3.5 w-3.5 text-[#1683B8]" />
+                  <span>ดูโปสเตอร์สิทธิ์ลดหย่อนภาษี</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -262,7 +278,7 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onDone }) =
       <div className="overflow-hidden rounded-[24px] border border-[#E5E7EB] bg-white shadow-sm">
         <div className="border-b border-[#E5E7EB] bg-[#F5F7F9]/70 px-5 py-4 sm:px-7">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E87524] font-['Prompt',sans-serif] text-xs font-bold text-white">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0B5D7A] font-['Prompt',sans-serif] text-xs font-bold text-white">
               2
             </span>
             <div>

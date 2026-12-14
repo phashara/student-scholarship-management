@@ -1,7 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowUp,
   Award,
   Building2,
   Check,
@@ -10,7 +9,6 @@ import {
   ExternalLink,
   HeartHandshake,
   Lock,
-  Mail,
   MapPin,
   Phone,
   Printer,
@@ -26,6 +24,7 @@ import { fetchPublicFunds } from './donationService';
 import { DonationForm } from './form/DonationForm';
 import { ThankYouSlipModal } from './form/ThankYouSlipModal';
 import { ThankYouSlipLookupPage } from './form/ThankYouSlipLookupPage';
+import { CampaignBottomPoster, SmilingBoxMascot, TaxDeductionPosterModal } from './DonationVisuals';
 
 const ACADEMIC_YEAR = '2569';
 
@@ -93,6 +92,7 @@ export const DonateApp: React.FC = () => {
     isThankYouPreviewHash() ? DEV_THANKYOU_SAMPLE : null,
   );
   const [copiedRef, setCopiedRef] = useState(false);
+  const [taxPosterOpen, setTaxPosterOpen] = useState(false);
   /**
    * Whether the slip is still on screen. It opens with `done` and closes on
    * the donor's say-so, so it is never torn down by the same render that
@@ -174,10 +174,6 @@ export const DonateApp: React.FC = () => {
               <Phone className="h-3.5 w-3.5 text-[#5CC2F2]" />
               <span>055-961999</span>
             </a>
-            <a href="mailto:socialsci@nu.ac.th" className="hidden items-center gap-1.5 hover:text-white sm:inline-flex">
-              <Mail className="h-3.5 w-3.5 text-[#5CC2F2]" />
-              <span>socialsci@nu.ac.th</span>
-            </a>
           </div>
           <div className="flex items-center gap-3">
             <a
@@ -193,7 +189,7 @@ export const DonateApp: React.FC = () => {
               href="#admin"
               className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 font-medium text-white transition hover:bg-white/20"
             >
-              <Lock className="h-3 w-3 text-[#F5A267]" />
+              <Lock className="h-3 w-3 text-[#7DD3FC]" />
               <span>เจ้าหน้าที่</span>
             </a>
           </div>
@@ -227,7 +223,7 @@ export const DonateApp: React.FC = () => {
             </a>
             <a
               href="../"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#E87524] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#D16419]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#1683B8] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#0B5D7A]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">ระบบรับสมัครทุน</span>
@@ -247,6 +243,8 @@ export const DonateApp: React.FC = () => {
         />
       )}
 
+      {taxPosterOpen && <TaxDeductionPosterModal onClose={() => setTaxPosterOpen(false)} />}
+
       {/* Hero Banner — NU SocSci Sky-Blue Gradient (#0B5D7A -> #1683B8) + Pure Code Pattern */}
       <header className="relative overflow-hidden bg-gradient-to-br from-[#0B5D7A] via-[#126F9C] to-[#1683B8] text-white">
         {/* 100% code decorative SVG background */}
@@ -262,14 +260,14 @@ export const DonateApp: React.FC = () => {
           </defs>
           <rect width="100%" height="100%" fill="url(#socsci-dots)" />
         </svg>
-        <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-[#5CC2F2]/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-[#E87524]/20 blur-3xl" />
+        <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-[#5CC2F2]/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-[#BAE6FD]/15 blur-3xl" />
 
-        <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-11">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+        <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+          <div className="flex flex-col items-center justify-between gap-6 lg:flex-row">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-xs">
-                <Sparkles className="h-3.5 w-3.5 text-[#FFD18C]" />
+                <Sparkles className="h-3.5 w-3.5 text-[#BAE6FD]" />
                 <span>งานกิจการนิสิตและศิษย์เก่าสัมพันธ์ · ปีการศึกษา {ACADEMIC_YEAR}</span>
               </div>
               <h1 className="mt-3 font-['Prompt',sans-serif] text-2xl font-bold tracking-tight sm:text-4xl">
@@ -291,13 +289,20 @@ export const DonateApp: React.FC = () => {
                     key={num}
                     className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/12 px-3.5 py-2 backdrop-blur-xs"
                   >
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#E87524] font-['Prompt',sans-serif] text-[11px] font-bold text-white">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white font-['Prompt',sans-serif] text-[11px] font-bold text-[#0B5D7A]">
                       {num}
                     </span>
                     <Icon className="h-3.5 w-3.5 text-[#BAE6FD]" />
                     <span>{label}</span>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* Cute Smiling Box Mascot (100% SVG code) */}
+            <div className="shrink-0">
+              <div className="relative rounded-3xl border border-white/20 bg-white/10 p-3 backdrop-blur-xs">
+                <SmilingBoxMascot className="h-36 w-36 sm:h-44 sm:w-44" />
               </div>
             </div>
           </div>
@@ -417,57 +422,14 @@ export const DonateApp: React.FC = () => {
             <DonationForm
               funds={funds}
               academicYear={ACADEMIC_YEAR}
+              onOpenTaxPoster={() => setTaxPosterOpen(true)}
               onDone={(result, input) => { setDone({ result, input }); setSlipOpen(true); }}
             />
           )}
         </section>
 
-        {/* 100% Code-Built Bottom Promotional & Transparency Banner (HTML/CSS/SVG) */}
-        <section className="relative mt-10 overflow-hidden rounded-[28px] bg-gradient-to-r from-[#1F2933] via-[#0B5D7A] to-[#1683B8] p-6 text-white shadow-md sm:p-9">
-          <svg
-            aria-hidden="true"
-            className="pointer-events-none absolute right-0 top-0 h-full w-1/2 opacity-15"
-            viewBox="0 0 400 220"
-            fill="none"
-          >
-            <circle cx="320" cy="40" r="120" stroke="#FFFFFF" strokeWidth="1.5" />
-            <circle cx="320" cy="40" r="85" stroke="#5CC2F2" strokeWidth="1.5" strokeDasharray="6 6" />
-            <circle cx="240" cy="190" r="90" stroke="#E87524" strokeWidth="2" />
-          </svg>
-
-          <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-            <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-[#BAE6FD]">
-                <Award className="h-3.5 w-3.5 text-[#FFD18C]" />
-                <span>ความโปร่งใสและผลการจัดสรรทุนการศึกษา</span>
-              </span>
-              <h2 className="mt-3 font-['Prompt',sans-serif] text-xl font-bold sm:text-2xl">
-                ทุกยอดบริจาคสร้างอนาคตให้นิสิตคณะสังคมศาสตร์ ม.นเรศวร
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-white/85">
-                เงินบริจาคทุกบาทถูกจัดสรรผ่านคณะกรรมการพิจารณาทุนการศึกษาอย่างโปร่งใส
-                ผู้บริจาคสามารถตรวจสอบประกาศรายชื่อนิสิตผู้ได้รับทุนการศึกษาประจำปีอย่างเป็นทางการได้ตลอดเวลา
-              </p>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap gap-3">
-              <a
-                href="../#announcements-awarded"
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-3 font-['Prompt',sans-serif] text-sm font-semibold text-[#0B5D7A] shadow-sm transition hover:bg-[#EEF7FA]"
-              >
-                <Award className="h-4 w-4 text-[#E87524]" />
-                <span>ดูประกาศรายชื่อผู้ได้รับทุน</span>
-              </a>
-              <a
-                href="#top"
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
-              >
-                <ArrowUp className="h-4 w-4" />
-                <span>ขึ้นด้านบน</span>
-              </a>
-            </div>
-          </div>
-        </section>
+        {/* 100% Code-Built Bottom Promotional & Transparency Poster */}
+        <CampaignBottomPoster onOpenTaxPoster={() => setTaxPosterOpen(true)} />
       </main>
 
       {/* Official NU SocSci Institutional Footer */}
@@ -498,10 +460,6 @@ export const DonateApp: React.FC = () => {
                 <Phone className="h-3.5 w-3.5 text-[#5CC2F2]" />
                 <a href="tel:+6655961999" className="hover:text-white">055-961999 (คณะสังคมศาสตร์)</a>
               </li>
-              <li className="flex items-center gap-2">
-                <Mail className="h-3.5 w-3.5 text-[#5CC2F2]" />
-                <a href="mailto:socialsci@nu.ac.th" className="hover:text-white">socialsci@nu.ac.th</a>
-              </li>
             </ul>
           </div>
 
@@ -525,7 +483,7 @@ export const DonateApp: React.FC = () => {
                 </a>
               </li>
               <li>
-                <a href="#admin" className="text-[#F5A267] hover:underline">เข้าสู่ระบบสำหรับเจ้าหน้าที่</a>
+                <a href="#admin" className="text-[#7DD3FC] hover:underline">เข้าสู่ระบบสำหรับเจ้าหน้าที่</a>
               </li>
             </ul>
           </div>
