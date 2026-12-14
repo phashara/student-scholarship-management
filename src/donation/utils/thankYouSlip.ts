@@ -47,16 +47,16 @@ export function buildThankYouSlipHtml(data: ThankYouSlipData): string {
   const qrBlock = safeQr
     ? `
       <div style="margin-top:10pt;padding:8pt;border:0.5pt solid #D1D1D6;border-radius:6pt;display:flex;align-items:center;gap:10pt;">
-        <img src="${escapeHtml(safeQr)}" alt="QR Code ใบขอบคุณ" style="width:26mm;height:26mm;object-fit:contain;" />
+        <img src="${escapeHtml(safeQr)}" alt="QR Code หลักฐานการแจ้งบริจาค" style="width:26mm;height:26mm;object-fit:contain;" />
         <div style="font-size:9pt;color:#3C3C43;">
-          <p style="margin:0;font-weight:600;color:#1C1C1E;">สแกน QR Code เพื่อเปิดดูใบขอบคุณฉบับนี้</p>
+          <p style="margin:0;font-weight:600;color:#1C1C1E;">สแกน QR Code เพื่อเปิดดูหลักฐานการแจ้งบริจาคฉบับนี้</p>
           <p style="margin:2pt 0 0;">สามารถสแกนเพื่อเปิดดูหลักฐานและตรวจสอบสถานะการบริจาคได้ตลอดเวลา</p>
         </div>
       </div>`
     : '';
 
   const retentionNote = safeQr
-    ? '<p class="muted">สแกน QR Code ด้านบนเพื่อเปิดดูใบขอบคุณและตรวจสอบสถานะได้ตลอดเวลา</p>'
+    ? '<p class="muted">สแกน QR Code ด้านบนเพื่อเปิดดูหลักฐานการแจ้งบริจาคและตรวจสอบสถานะได้ตลอดเวลา</p>'
     : '<p class="muted">ระบบไม่ได้ส่งอีเมลยืนยัน และไม่มีหน้าค้นหาย้อนหลัง กรุณาเก็บเอกสารนี้ไว้เป็นหลักฐาน</p>';
 
   const bodyHtml = `

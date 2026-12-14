@@ -295,7 +295,7 @@ export const DonateApp: React.FC = () => {
                 {[
                   { icon: Wallet, num: '1', label: 'โอนเงินเข้าบัญชีกองทุน' },
                   { icon: Upload, num: '2', label: 'กรอกข้อมูล แนบสลิป' },
-                  { icon: QrCode, num: '3', label: 'รับใบขอบคุณพร้อม QR Code' },
+                  { icon: QrCode, num: '3', label: 'รับหลักฐานการแจ้งบริจาคพร้อม QR Code' },
                 ].map(({ icon: Icon, num, label }) => (
                   <div
                     key={num}
@@ -414,7 +414,7 @@ export const DonateApp: React.FC = () => {
                     className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1683B8] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0B5D7A]"
                   >
                     <Printer className="h-4 w-4" />
-                    <span>เปิดใบขอบคุณเพื่อพิมพ์อีกครั้ง</span>
+                    <span>เปิดหลักฐานการแจ้งบริจาคเพื่อพิมพ์อีกครั้ง</span>
                   </button>
                 </div>
               )}

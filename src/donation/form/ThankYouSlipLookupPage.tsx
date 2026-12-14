@@ -73,7 +73,7 @@ export const ThankYouSlipLookupPage: React.FC<Props> = ({ donationId, token }) =
         setError(
           (err as Error)?.message === 'slip-lookup-timeout'
             ? 'เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง'
-            : 'ไม่พบใบขอบคุณการบริจาคนี้ หรือลิงก์ไม่ถูกต้อง',
+            : 'ไม่พบหลักฐานการแจ้งบริจาคนี้ หรือลิงก์ไม่ถูกต้อง',
         );
       });
     return () => { cancelled = true; };
@@ -154,7 +154,7 @@ export const ThankYouSlipLookupPage: React.FC<Props> = ({ donationId, token }) =
             </div>
             <div>
               <p className="font-['Prompt',sans-serif] text-sm font-semibold">คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร</p>
-              <p className="text-[11px] text-[#6C6C70]">ตรวจสอบใบขอบคุณการบริจาคทุนการศึกษา</p>
+              <p className="text-[11px] text-[#6C6C70]">ตรวจสอบหลักฐานการแจ้งบริจาคทุนการศึกษา</p>
             </div>
           </div>
           <a
@@ -171,7 +171,7 @@ export const ThankYouSlipLookupPage: React.FC<Props> = ({ donationId, token }) =
         {error ? (
           <div className="rounded-[24px] border border-[#FF3B30]/25 bg-white p-8 text-center shadow-sm">
             <AlertTriangle className="mx-auto h-10 w-10 text-[#FF3B30]" />
-            <h1 className="mt-3 font-['Prompt',sans-serif] text-lg font-bold text-[#1C1C1E]">ไม่พบข้อมูลใบขอบคุณ</h1>
+            <h1 className="mt-3 font-['Prompt',sans-serif] text-lg font-bold text-[#1C1C1E]">ไม่พบข้อมูลหลักฐานการแจ้งบริจาค</h1>
             <p className="mt-1 text-sm text-[#6C6C70]">{error}</p>
             <a
               href="#"
@@ -228,7 +228,7 @@ export const ThankYouSlipLookupPage: React.FC<Props> = ({ donationId, token }) =
               <div className="mt-5 flex items-center gap-4 rounded-2xl border border-[#E5E5EA] bg-[#F8FAFF] p-4">
                 <img
                   src={qrDataUrl}
-                  alt="QR Code ใบขอบคุณ"
+                  alt="QR Code หลักฐานการแจ้งบริจาค"
                   className="h-24 w-24 shrink-0 rounded-xl border border-black/[0.08] bg-white p-1"
                 />
                 <div className="text-xs leading-relaxed text-[#3C3C43]">

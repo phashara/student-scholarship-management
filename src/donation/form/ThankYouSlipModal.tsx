@@ -154,16 +154,16 @@ export const ThankYouSlipModal: React.FC<Props> = ({ result, fund, input, onClos
           <div className="mt-5 flex flex-col items-center gap-4 rounded-2xl border border-[#007AFF]/25 bg-[#F0F7FF] p-4 sm:flex-row">
             <img
               src={qrDataUrl}
-              alt="QR Code สำหรับเปิดดูใบขอบคุณ"
+              alt="QR Code สำหรับเปิดดูหลักฐานการแจ้งบริจาค"
               className="h-28 w-28 shrink-0 rounded-xl border border-black/[0.08] bg-white p-1.5 shadow-xs"
             />
             <div className="min-w-0 flex-1 text-center sm:text-left">
               <p className="inline-flex items-center gap-1.5 font-['Prompt',sans-serif] text-sm font-semibold text-[#0055B3]">
                 <QrCode className="h-4 w-4" />
-                <span>บันทึกหรือสแกน QR Code เพื่อเปิดดูใบนี้ได้ทุกเมื่อ</span>
+                <span>บันทึกหรือสแกน QR Code เพื่อเปิดดูหลักฐานฉบับนี้ได้ทุกเมื่อ</span>
               </p>
               <p className="mt-1 text-xs leading-relaxed text-[#3C3C43]">
-                ท่านสามารถสแกน QR Code นี้หรือบันทึกลิงก์ไว้เพื่อเปิดดูใบขอบคุณและตรวจสอบสถานะการบริจาคได้ตลอดเวลา
+                ท่านสามารถสแกน QR Code นี้หรือบันทึกลิงก์ไว้เพื่อเปิดดูหลักฐานการแจ้งบริจาคและตรวจสอบสถานะการบริจาคได้ตลอดเวลา
               </p>
               <button
                 type="button"
@@ -171,7 +171,7 @@ export const ThankYouSlipModal: React.FC<Props> = ({ result, fund, input, onClos
                 className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#007AFF] shadow-xs ring-1 ring-[#007AFF]/20 transition hover:bg-[#F7FAFF]"
               >
                 {copiedLink ? <Check className="h-3.5 w-3.5 text-[#34C759]" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copiedLink ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกลิงก์ใบขอบคุณ'}</span>
+                <span>{copiedLink ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกลิงก์หลักฐานการแจ้งบริจาค'}</span>
               </button>
             </div>
           </div>

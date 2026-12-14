@@ -1087,7 +1087,7 @@ export function createDonationService(deps: DonationServiceDeps) {
     donationId: unknown;
     token: unknown;
   }): Promise<PublicThankYouSlip> {
-    const notFound = new HttpsError('not-found', 'ไม่พบใบขอบคุณการบริจาคนี้ หรือลิงก์ไม่ถูกต้อง');
+    const notFound = new HttpsError('not-found', 'ไม่พบหลักฐานการแจ้งบริจาคนี้ หรือลิงก์ไม่ถูกต้อง');
     const donationId = typeof input.donationId === 'string' ? input.donationId.trim() : '';
     const token = typeof input.token === 'string' ? input.token.trim() : '';
     if (!/^[0-9a-f]{32}$/.test(donationId) || !/^[A-Za-z0-9_-]{24,64}$/.test(token)) {
