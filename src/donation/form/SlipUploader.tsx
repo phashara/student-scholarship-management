@@ -58,13 +58,13 @@ export const SlipUploader: React.FC<Props> = ({ file, onChange, error, disabled 
               ? 'cursor-not-allowed border-[#E5E5EA] bg-[#F2F2F7] opacity-60'
               : file
                 ? 'border-[#34C759]/50 bg-[#F2FFF5]/60 hover:bg-[#F2FFF5]'
-                : 'border-[#C7C7CC] bg-[#FAFAFA] hover:border-[#007AFF] hover:bg-[#F0F7FF]/50'
+                : 'border-[#D1D5DB] bg-[#F9FAFB] hover:border-[#1683B8] hover:bg-[#EEF7FA]/60'
           }`}
         >
           {file ? (
             <ImagePlus className="h-7 w-7 text-[#248A3D]" />
           ) : (
-            <UploadCloud className="h-7 w-7 text-[#007AFF]" />
+            <UploadCloud className="h-7 w-7 text-[#1683B8]" />
           )}
           <span className="mt-2 text-sm font-semibold text-[#1C1C1E]">
             {file ? 'เปลี่ยนภาพสลิปการโอนเงิน' : 'คลิกเพื่อเลือกภาพสลิปการโอนเงิน'}

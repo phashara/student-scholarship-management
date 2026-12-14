@@ -12,7 +12,7 @@ type Props = {
 };
 
 const field =
-  'mt-1.5 block w-full rounded-xl border border-[#D1D1D6] bg-white px-3.5 py-2.5 text-sm text-[#1C1C1E] transition placeholder:text-[#AEAEB2] focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 focus:outline-none disabled:bg-[#F2F2F7] disabled:text-[#8E8E93]';
+  'mt-1.5 block w-full rounded-xl border border-[#D1D5DB] bg-white px-3.5 py-2.5 text-sm text-[#1F2933] transition placeholder:text-[#9CA3AF] focus:border-[#1683B8] focus:ring-2 focus:ring-[#1683B8]/15 focus:outline-none disabled:bg-[#F5F7F9] disabled:text-[#9CA3AF]';
 
 const Row: React.FC<{ label: string; error?: string; required?: boolean; children: React.ReactNode }> = ({
   label, error, required, children,
@@ -36,9 +36,9 @@ const Row: React.FC<{ label: string; error?: string; required?: boolean; childre
  * server refuses one that arrives on that track anyway.
  */
 export const TaxTrackFields: React.FC<Props> = ({ value, errors, disabled, showTaxFields, onChange }) => (
-  <fieldset className="space-y-4 rounded-2xl border border-[#007AFF]/20 bg-[#F8FAFF] p-4 sm:p-5">
-    <legend className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 font-['Prompt',sans-serif] text-xs font-semibold text-[#0055B3] shadow-xs ring-1 ring-[#007AFF]/15">
-      <ReceiptText className="h-3.5 w-3.5" />
+  <fieldset className="space-y-4 rounded-2xl border border-[#1683B8]/25 bg-[#EEF7FA]/60 p-4 sm:p-5">
+    <legend className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 font-['Prompt',sans-serif] text-xs font-semibold text-[#0B5D7A] shadow-xs ring-1 ring-[#1683B8]/20">
+      <ReceiptText className="h-3.5 w-3.5 text-[#1683B8]" />
       <span>ข้อมูลสำหรับออกใบเสร็จรับเงิน</span>
     </legend>
     <p className="text-xs leading-relaxed text-[#6C6C70]">

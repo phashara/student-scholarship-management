@@ -1,13 +1,20 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUp,
   Award,
+  Building2,
+  Check,
   CheckCircle2,
   Copy,
-  Check,
+  ExternalLink,
   HeartHandshake,
   Lock,
+  Mail,
+  MapPin,
+  Phone,
   Printer,
+  QrCode,
   RefreshCw,
   ShieldAlert,
   Sparkles,
@@ -147,9 +154,9 @@ export const DonateApp: React.FC = () => {
     return (
       <Suspense
         fallback={
-          <div className="flex min-h-screen items-center justify-center bg-[#F2F2F7] p-8">
-            <div className="flex items-center gap-3 rounded-2xl border border-black/[0.06] bg-white px-5 py-3.5 text-sm text-[#6C6C70] shadow-sm">
-              <RefreshCw className="h-4 w-4 animate-spin text-[#007AFF]" />
+          <div className="flex min-h-screen items-center justify-center bg-[#F5F7F9] p-8">
+            <div className="flex items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-white px-5 py-3.5 text-sm text-[#4B5563] shadow-sm">
+              <RefreshCw className="h-4 w-4 animate-spin text-[#1683B8]" />
               <span>กำลังโหลดหน้าเจ้าหน้าที่...</span>
             </div>
           </div>
@@ -168,39 +175,73 @@ export const DonateApp: React.FC = () => {
     : 0;
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] text-[#1C1C1E]">
-      {/* Sticky iOS-style translucent top bar */}
-      <nav className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div id="top" className="min-h-screen bg-[#F5F7F9] text-[#1F2933]">
+      {/* Utility Top Bar (NU SocSci official charcoal #1F2933) */}
+      <div className="bg-[#1F2933] text-xs text-white/85">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <a href="tel:+6655961999" className="inline-flex items-center gap-1.5 hover:text-white">
+              <Phone className="h-3.5 w-3.5 text-[#5CC2F2]" />
+              <span>055-961999</span>
+            </a>
+            <a href="mailto:socialsci@nu.ac.th" className="hidden items-center gap-1.5 hover:text-white sm:inline-flex">
+              <Mail className="h-3.5 w-3.5 text-[#5CC2F2]" />
+              <span>socialsci@nu.ac.th</span>
+            </a>
+          </div>
+          <div className="flex items-center gap-3">
+            <a
+              href="https://www.facebook.com/fssnu/"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden items-center gap-1 hover:text-white sm:inline-flex"
+            >
+              <span>Facebook คณะ</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <a
+              href="#admin"
+              className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 font-medium text-white transition hover:bg-white/20"
+            >
+              <Lock className="h-3 w-3 text-[#F5A267]" />
+              <span>เจ้าหน้าที่</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Sticky Navbar (White + NU SocSci Sky-Blue #1683B8) */}
+      <nav className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#007AFF] to-[#5856D6] text-white shadow-sm shadow-[#007AFF]/25">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0B5D7A] to-[#1683B8] text-white shadow-sm">
               <HeartHandshake className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <p className="truncate font-['Prompt',sans-serif] text-sm font-semibold text-[#1C1C1E]">
-                กองทุนทุนการศึกษา คณะสังคมศาสตร์
+              <p className="truncate font-['Prompt',sans-serif] text-sm font-bold text-[#1F2933] sm:text-base">
+                คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร
               </p>
-              <p className="truncate text-[11px] text-[#6C6C70]">
-                มหาวิทยาลัยนเรศวร · ปีการศึกษา {ACADEMIC_YEAR}
+              <p className="truncate text-[11px] font-medium text-[#0B5D7A]">
+                Faculty of Social Sciences · กองทุนทุนการศึกษา {ACADEMIC_YEAR}
               </p>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             <a
-              href="../"
-              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-[#3C3C43] transition hover:bg-[#F2F2F7]"
+              href="../#announcements-awarded"
+              className="hidden items-center gap-1.5 rounded-full border border-[#1683B8]/25 bg-[#EEF7FA] px-3.5 py-2 text-xs font-semibold text-[#0B5D7A] transition hover:bg-[#DDF0F7] md:inline-flex"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">ระบบทุนการศึกษา</span>
-              <span className="sm:hidden">หน้าทุน</span>
+              <Award className="h-3.5 w-3.5" />
+              <span>ประกาศรายชื่อผู้ได้รับทุน</span>
             </a>
             <a
-              href="#admin"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#5856D6]/10 px-3 py-1.5 text-xs font-semibold text-[#5856D6] transition hover:bg-[#5856D6]/15"
+              href="../"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#E87524] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#D16419]"
             >
-              <Lock className="h-3.5 w-3.5" />
-              <span>เจ้าหน้าที่</span>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">ระบบรับสมัครทุน</span>
+              <span className="sm:hidden">หน้าทุน</span>
             </a>
           </div>
         </div>
@@ -216,125 +257,102 @@ export const DonateApp: React.FC = () => {
         />
       )}
 
-      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-10">
-        {/* Hero Card */}
-        <header className="relative overflow-hidden rounded-[28px] border border-black/[0.06] bg-white p-6 shadow-sm sm:p-8">
-          <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-[#007AFF]/[0.07] blur-2xl" />
-          <div className="pointer-events-none absolute -bottom-16 -left-10 h-44 w-44 rounded-full bg-[#5856D6]/[0.07] blur-2xl" />
+      {/* Hero Banner — NU SocSci Sky-Blue Gradient (#0B5D7A -> #1683B8) + Pure Code Pattern */}
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#0B5D7A] via-[#126F9C] to-[#1683B8] text-white">
+        {/* 100% code decorative SVG background */}
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.12]"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <defs>
+            <pattern id="socsci-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="3" cy="3" r="1.5" fill="#FFFFFF" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#socsci-dots)" />
+        </svg>
+        <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-[#5CC2F2]/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-[#E87524]/20 blur-3xl" />
 
-          <div className="relative">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#007AFF]/10 px-3 py-1 text-xs font-semibold text-[#007AFF]">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>เปิดรับบริจาคสมทบทุนการศึกษา · ปีการศึกษา {ACADEMIC_YEAR}</span>
-            </div>
-            <h1 className="mt-3 font-['Prompt',sans-serif] text-2xl font-bold tracking-tight text-[#1C1C1E] sm:text-3xl">
-              ร่วมบริจาคทุนการศึกษา
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#3C3C43]">
-              ทุกยอดบริจาคของท่านส่งต่อเป็นโอกาสทางการศึกษาให้แก่นิสิตที่ขาดแคลนทุนทรัพย์
-              คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร พร้อมออกใบเสร็จรับเงินและจัดส่งให้ผู้บริจาคทุกราย
-            </p>
-
-            {/* 3-step visual guide */}
-            <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              {[
-                { icon: Wallet, step: 'ขั้นตอนที่ 1', title: 'โอนเงินเข้าบัญชีกองทุน', desc: 'เลือกกองทุนแล้วโอนผ่านเลขบัญชีหรือ QR' },
-                { icon: Upload, step: 'ขั้นตอนที่ 2', title: 'กรอกข้อมูลและแนบสลิป', desc: 'ระบุยอดโอน แนบสลิป และที่อยู่รับใบเสร็จ' },
-                { icon: Printer, step: 'ขั้นตอนที่ 3', title: 'รับใบขอบคุณทันที', desc: 'บันทึกหรือพิมพ์หลักฐานพร้อมรหัสอ้างอิง' },
-              ].map(({ icon: Icon, step, title, desc }) => (
-                <div key={step} className="flex items-start gap-3 rounded-2xl bg-[#F2F2F7]/80 p-3.5">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-[#007AFF] shadow-xs">
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-[#007AFF]">{step}</p>
-                    <p className="text-xs font-semibold text-[#1C1C1E]">{title}</p>
-                    <p className="mt-0.5 text-[11px] leading-snug text-[#6C6C70]">{desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </header>
-
-        {/* Fund Progress & Transparency Banner (links to official awarded recipients) */}
-        <section className="mt-5 rounded-[24px] border border-black/[0.06] bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#248A3D]">
-                <Award className="h-4 w-4" />
-                <span>ความโปร่งใสและผลการจัดสรรทุนการศึกษา</span>
+        <div className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-11">
+          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-xs">
+                <Sparkles className="h-3.5 w-3.5 text-[#FFD18C]" />
+                <span>งานกิจการนิสิตและศิษย์เก่าสัมพันธ์ · ปีการศึกษา {ACADEMIC_YEAR}</span>
               </div>
-              <h2 className="font-['Prompt',sans-serif] text-base font-semibold text-[#1C1C1E]">
-                ติดตามความคืบหน้ากองทุนและรายชื่อนิสิตผู้ได้รับทุน
-              </h2>
-              <p className="text-xs leading-relaxed text-[#6C6C70]">
-                ผู้บริจาคสามารถตรวจสอบประกาศรายชื่อนิสิตผู้ได้รับทุนการศึกษาประจำปีอย่างเป็นทางการของคณะได้โดยตรง
+              <h1 className="mt-3 font-['Prompt',sans-serif] text-2xl font-bold tracking-tight sm:text-4xl">
+                ร่วมบริจาคทุนการศึกษา
+              </h1>
+              <p className="mt-2.5 text-sm leading-relaxed text-white/90 sm:text-base">
+                ร่วมส่งต่อโอกาสทางการศึกษาให้นิสิตที่ขาดแคลนทุนทรัพย์ คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร
+                คณะออกใบเสร็จรับเงินและจัดส่งทางไปรษณีย์ให้ผู้บริจาคทุกราย
               </p>
-            </div>
-            <a
-              href="../#announcements-awarded"
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#34C759]/12 px-4 py-2.5 text-xs font-semibold text-[#1E7E34] transition hover:bg-[#34C759]/20"
-            >
-              <Award className="h-4 w-4" />
-              <span>ดูประกาศรายชื่อผู้ได้รับทุน</span>
-            </a>
-          </div>
 
-          {funds && funds.length > 0 && (
-            <div className="mt-4 grid gap-3 border-t border-black/[0.06] pt-4 sm:grid-cols-3">
-              <div className="rounded-2xl bg-[#F2F2F7]/70 px-4 py-3">
-                <p className="text-[11px] font-medium text-[#6C6C70]">ยอดบริจาคสะสมรวม</p>
-                <p className="mt-0.5 font-['Prompt',sans-serif] text-lg font-bold tabular-nums text-[#007AFF]">
+              {/* 3-step horizontal pills */}
+              <div className="mt-6 flex flex-wrap items-center gap-2.5 text-xs font-semibold">
+                {[
+                  { icon: Wallet, num: '1', label: 'โอนเงินเข้าบัญชีกองทุน' },
+                  { icon: Upload, num: '2', label: 'กรอกข้อมูล แนบสลิป' },
+                  { icon: QrCode, num: '3', label: 'รับใบขอบคุณพร้อม QR Code' },
+                ].map(({ icon: Icon, num, label }) => (
+                  <div
+                    key={num}
+                    className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/12 px-3.5 py-2 backdrop-blur-xs"
+                  >
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#E87524] font-['Prompt',sans-serif] text-[11px] font-bold text-white">
+                      {num}
+                    </span>
+                    <Icon className="h-3.5 w-3.5 text-[#BAE6FD]" />
+                    <span>{label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Live summary badge on right side of Hero */}
+            {funds && funds.length > 0 && (
+              <div className="w-full max-w-xs shrink-0 rounded-2xl border border-white/20 bg-white/12 p-5 backdrop-blur-md">
+                <p className="text-xs font-medium text-white/80">ยอดบริจาคสะสมรวมปัจจุบัน</p>
+                <p className="mt-1 font-['Prompt',sans-serif] text-3xl font-bold tabular-nums text-white">
                   ฿{formatBaht(totalRaisedSatang)}
                 </p>
-              </div>
-              <div className="rounded-2xl bg-[#F2F2F7]/70 px-4 py-3">
-                <p className="text-[11px] font-medium text-[#6C6C70]">จำนวนรายการที่ยืนยันแล้ว</p>
-                <p className="mt-0.5 font-['Prompt',sans-serif] text-lg font-bold tabular-nums text-[#1C1C1E]">
-                  {totalConfirmedDonors.toLocaleString('th-TH')} <span className="text-xs font-normal text-[#6C6C70]">รายการ</span>
-                </p>
-              </div>
-              <div className="rounded-2xl bg-[#F2F2F7]/70 px-4 py-3">
-                <div className="flex items-center justify-between text-[11px] font-medium text-[#6C6C70]">
-                  <span>ความคืบหน้าเป้าหมายรวม</span>
-                  <span className="font-semibold tabular-nums text-[#1C1C1E]">
-                    {totalTargetSatang > 0 ? `${overallProgress}%` : `${funds.length} กองทุน`}
-                  </span>
+                <div className="mt-2 flex items-center justify-between text-xs text-white/85">
+                  <span>ยืนยันแล้ว {totalConfirmedDonors.toLocaleString('th-TH')} รายการ</span>
+                  {totalTargetSatang > 0 && <span className="font-semibold">{overallProgress}%</span>}
                 </div>
-                {totalTargetSatang > 0 ? (
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-black/[0.08]">
+                {totalTargetSatang > 0 && (
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/20">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#007AFF] to-[#34C759] transition-all duration-500"
+                      className="h-full rounded-full bg-[#E87524]"
                       style={{ width: `${overallProgress}%` }}
                     />
                   </div>
-                ) : (
-                  <p className="mt-0.5 font-['Prompt',sans-serif] text-lg font-bold text-[#1C1C1E]">
-                    เปิดรับบริจาค
-                  </p>
                 )}
               </div>
-            </div>
-          )}
-        </section>
+            )}
+          </div>
+        </div>
+      </header>
 
+      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
         {/* A donation whose slip never reached the bucket is recorded but has no
             evidence behind it. Showing the printable slip anyway told the donor
             the faculty held their image when it did not, so this says what
             happened and what to do, and never opens the slip. */}
         {done && !done.result.slipStored && (
-          <div className="mt-6 flex items-start gap-3.5 rounded-[24px] border border-[#FF9500]/50 bg-[#FFF8EC] p-5 text-sm shadow-sm">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FF9500]/15 text-[#B25E00]">
+          <div className="mb-6 flex items-start gap-3.5 rounded-2xl border border-[#E87524]/50 bg-[#FFF7ED] p-5 text-sm shadow-sm">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E87524]/15 text-[#B45309]">
               <ShieldAlert className="h-5 w-5" />
             </div>
             <div>
-              <p className="font-['Prompt',sans-serif] font-semibold text-[#8A4B00]">
+              <p className="font-['Prompt',sans-serif] font-semibold text-[#9A3412]">
                 บันทึกการบริจาคเรียบร้อย แต่ระบบเก็บภาพสลิปไม่สำเร็จ
               </p>
-              <p className="mt-1.5 leading-relaxed text-[#3C3C43]">
+              <p className="mt-1.5 leading-relaxed text-[#4B5563]">
                 รายการของท่านถูกบันทึกแล้วด้วยรหัสอ้างอิง{' '}
-                <strong className="rounded bg-white px-1.5 py-0.5 font-mono text-[#1C1C1E]">
+                <strong className="rounded bg-white px-1.5 py-0.5 font-mono text-[#1F2933]">
                   {done.result.referenceCode}
                 </strong>{' '}
                 แต่ภาพสลิปยังไม่เข้าระบบ กรุณาเก็บสลิปต้นฉบับไว้
@@ -345,35 +363,35 @@ export const DonateApp: React.FC = () => {
           </div>
         )}
 
-        {/* Main Form / Done / Loading / Error Section */}
-        <section className="mt-6">
+        {/* Main 2-Column Donation Workspace / Done / Loading / Error */}
+        <section>
           {done ? (
-            <div className="rounded-[28px] border border-[#34C759]/30 bg-white p-6 shadow-sm sm:p-8">
+            <div className="mx-auto max-w-2xl rounded-[24px] border border-[#1683B8]/25 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#34C759]/15 text-[#248A3D]">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#34C759]/15 text-[#1E7E34]">
                   <CheckCircle2 className="h-8 w-8" />
                 </div>
                 <div>
-                  <h2 className="font-['Prompt',sans-serif] text-xl font-bold text-[#1C1C1E]">
+                  <h2 className="font-['Prompt',sans-serif] text-xl font-bold text-[#1F2933]">
                     บันทึกการบริจาคเรียบร้อย
                   </h2>
-                  <p className="mt-1 text-sm text-[#3C3C43]">
+                  <p className="mt-1 text-sm text-[#4B5563]">
                     ขอขอบพระคุณในจิตศรัทธาที่ร่วมสนับสนุนทุนการศึกษาแก่นิสิตคณะสังคมศาสตร์
                   </p>
                 </div>
               </div>
 
-              <div className="mt-5 grid gap-3 rounded-2xl bg-[#F2F2F7]/80 p-4 sm:grid-cols-2">
+              <div className="mt-5 grid gap-3 rounded-2xl bg-[#EEF7FA] p-4 sm:grid-cols-2">
                 <div>
-                  <p className="text-xs text-[#6C6C70]">รหัสอ้างอิงการบริจาค</p>
+                  <p className="text-xs text-[#4B5563]">รหัสอ้างอิงการบริจาค</p>
                   <div className="mt-1 flex items-center gap-2">
-                    <span className="font-mono text-base font-bold text-[#1C1C1E]">
+                    <span className="font-mono text-base font-bold text-[#0B5D7A]">
                       {done.result.referenceCode}
                     </span>
                     <button
                       type="button"
                       onClick={() => copyReference(done.result.referenceCode)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2 py-1 text-xs font-medium text-[#007AFF] transition hover:bg-[#F2F2F7]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#1683B8]/20 bg-white px-2 py-1 text-xs font-medium text-[#1683B8] transition hover:bg-[#F5F7F9]"
                     >
                       {copiedRef ? <Check className="h-3.5 w-3.5 text-[#34C759]" /> : <Copy className="h-3.5 w-3.5" />}
                       <span>{copiedRef ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
@@ -381,8 +399,8 @@ export const DonateApp: React.FC = () => {
                   </div>
                 </div>
                 <div>
-                  <p className="text-xs text-[#6C6C70]">จำนวนเงิน</p>
-                  <p className="mt-1 font-['Prompt',sans-serif] text-base font-semibold text-[#1C1C1E]">
+                  <p className="text-xs text-[#4B5563]">จำนวนเงิน</p>
+                  <p className="mt-1 font-['Prompt',sans-serif] text-base font-semibold text-[#1F2933]">
                     {done.result.amountThaiText}
                   </p>
                 </div>
@@ -393,7 +411,7 @@ export const DonateApp: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setSlipOpen(true)}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#007AFF] px-5 py-3 text-sm font-semibold text-white shadow-sm shadow-[#007AFF]/25 transition hover:bg-[#0066D6]"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1683B8] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0B5D7A]"
                   >
                     <Printer className="h-4 w-4" />
                     <span>เปิดใบขอบคุณเพื่อพิมพ์อีกครั้ง</span>
@@ -402,32 +420,28 @@ export const DonateApp: React.FC = () => {
               )}
             </div>
           ) : loadError ? (
-            <div className="rounded-[24px] border border-[#FF3B30]/25 bg-white p-6 text-center shadow-sm">
+            <div className="mx-auto max-w-xl rounded-2xl border border-[#FF3B30]/25 bg-white p-6 text-center shadow-sm">
               <p className="text-sm font-medium text-[#C62828]">{loadError}</p>
               <button
                 type="button"
                 onClick={loadFunds}
-                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0066D6]"
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1683B8] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B5D7A]"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>ลองโหลดใหม่อีกครั้ง</span>
               </button>
             </div>
           ) : funds === null ? (
-            <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="animate-pulse rounded-[24px] border border-black/[0.05] bg-white p-6">
-                  <div className="h-4 w-40 rounded bg-black/[0.07]" />
-                  <div className="mt-3 h-10 w-full rounded-xl bg-black/[0.05]" />
-                </div>
-              ))}
+            <div className="grid gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
+              <div className="h-80 animate-pulse rounded-2xl border border-[#E5E7EB] bg-white p-6" />
+              <div className="h-[520px] animate-pulse rounded-2xl border border-[#E5E7EB] bg-white p-6" />
             </div>
           ) : funds.length === 0 ? (
-            <div className="rounded-[24px] border border-black/[0.06] bg-white p-8 text-center shadow-sm">
-              <p className="font-['Prompt',sans-serif] text-base font-semibold text-[#1C1C1E]">
+            <div className="mx-auto max-w-xl rounded-2xl border border-[#E5E7EB] bg-white p-8 text-center shadow-sm">
+              <p className="font-['Prompt',sans-serif] text-base font-semibold text-[#1F2933]">
                 ยังไม่มีกองทุนที่เปิดรับบริจาคในขณะนี้
               </p>
-              <p className="mt-1 text-xs text-[#6C6C70]">
+              <p className="mt-1 text-xs text-[#4B5563]">
                 กรุณาติดตามประกาศเปิดรับบริจาคจากคณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร
               </p>
             </div>
@@ -440,10 +454,119 @@ export const DonateApp: React.FC = () => {
           )}
         </section>
 
-        <footer className="mt-10 border-t border-black/[0.06] pt-6 text-center text-xs text-[#8E8E93]">
-          <p>งานกิจการนิสิตและศิษย์เก่าสัมพันธ์ คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร</p>
-        </footer>
+        {/* 100% Code-Built Bottom Promotional & Transparency Banner (HTML/CSS/SVG) */}
+        <section className="relative mt-10 overflow-hidden rounded-[28px] bg-gradient-to-r from-[#1F2933] via-[#0B5D7A] to-[#1683B8] p-6 text-white shadow-md sm:p-9">
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 top-0 h-full w-1/2 opacity-15"
+            viewBox="0 0 400 220"
+            fill="none"
+          >
+            <circle cx="320" cy="40" r="120" stroke="#FFFFFF" strokeWidth="1.5" />
+            <circle cx="320" cy="40" r="85" stroke="#5CC2F2" strokeWidth="1.5" strokeDasharray="6 6" />
+            <circle cx="240" cy="190" r="90" stroke="#E87524" strokeWidth="2" />
+          </svg>
+
+          <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-[#BAE6FD]">
+                <Award className="h-3.5 w-3.5 text-[#FFD18C]" />
+                <span>ความโปร่งใสและผลการจัดสรรทุนการศึกษา</span>
+              </span>
+              <h2 className="mt-3 font-['Prompt',sans-serif] text-xl font-bold sm:text-2xl">
+                ทุกยอดบริจาคสร้างอนาคตให้นิสิตคณะสังคมศาสตร์ ม.นเรศวร
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-white/85">
+                เงินบริจาคทุกบาทถูกจัดสรรผ่านคณะกรรมการพิจารณาทุนการศึกษาอย่างโปร่งใส
+                ผู้บริจาคสามารถตรวจสอบประกาศรายชื่อนิสิตผู้ได้รับทุนการศึกษาประจำปีอย่างเป็นทางการได้ตลอดเวลา
+              </p>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap gap-3">
+              <a
+                href="../#announcements-awarded"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-3 font-['Prompt',sans-serif] text-sm font-semibold text-[#0B5D7A] shadow-sm transition hover:bg-[#EEF7FA]"
+              >
+                <Award className="h-4 w-4 text-[#E87524]" />
+                <span>ดูประกาศรายชื่อผู้ได้รับทุน</span>
+              </a>
+              <a
+                href="#top"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
+              >
+                <ArrowUp className="h-4 w-4" />
+                <span>ขึ้นด้านบน</span>
+              </a>
+            </div>
+          </div>
+        </section>
       </main>
+
+      {/* Official NU SocSci Institutional Footer */}
+      <footer className="mt-12 border-t-4 border-[#1683B8] bg-[#1F2933] text-white/85">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 text-sm sm:px-6 md:grid-cols-3">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1683B8] text-white">
+                <Building2 className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="font-['Prompt',sans-serif] font-bold text-white">คณะสังคมศาสตร์</p>
+                <p className="text-xs text-[#8AD3F5]">มหาวิทยาลัยนเรศวร</p>
+              </div>
+            </div>
+            <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-white/75">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#5CC2F2]" />
+              <span>
+                เลขที่ 99 หมู่ที่ 9 ตำบลท่าโพธิ์ อำเภอเมืองพิษณุโลก จังหวัดพิษณุโลก 65000
+              </span>
+            </p>
+          </div>
+
+          <div>
+            <p className="font-['Prompt',sans-serif] font-semibold text-white">ติดต่อสอบถาม</p>
+            <ul className="mt-3 space-y-2 text-xs text-white/75">
+              <li className="flex items-center gap-2">
+                <Phone className="h-3.5 w-3.5 text-[#5CC2F2]" />
+                <a href="tel:+6655961999" className="hover:text-white">055-961999 (คณะสังคมศาสตร์)</a>
+              </li>
+              <li className="flex items-center gap-2">
+                <Mail className="h-3.5 w-3.5 text-[#5CC2F2]" />
+                <a href="mailto:socialsci@nu.ac.th" className="hover:text-white">socialsci@nu.ac.th</a>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <p className="font-['Prompt',sans-serif] font-semibold text-white">ลิงก์ที่เกี่ยวข้อง</p>
+            <ul className="mt-3 space-y-2 text-xs text-white/75">
+              <li>
+                <a href="../" className="hover:text-white">ระบบรับสมัครทุนการศึกษา</a>
+              </li>
+              <li>
+                <a href="../#announcements-awarded" className="hover:text-white">ประกาศรายชื่อผู้ได้รับทุนการศึกษา</a>
+              </li>
+              <li>
+                <a href="https://www.socsci.nu.ac.th/" target="_blank" rel="noreferrer" className="hover:text-white">
+                  เว็บไซต์คณะสังคมศาสตร์ ม.นเรศวร
+                </a>
+              </li>
+              <li>
+                <a href="https://www.facebook.com/fssnu/" target="_blank" rel="noreferrer" className="hover:text-white">
+                  Facebook: Faculty of Social Sciences, NU
+                </a>
+              </li>
+              <li>
+                <a href="#admin" className="text-[#F5A267] hover:underline">เข้าสู่ระบบสำหรับเจ้าหน้าที่</a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="border-t border-white/10 bg-[#172028] py-4 text-center text-xs text-white/60">
+          © คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร · Faculty of Social Sciences, Naresuan University
+        </div>
+      </footer>
     </div>
   );
 };
