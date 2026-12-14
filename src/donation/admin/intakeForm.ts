@@ -23,6 +23,8 @@ export type IntakeFormData = {
   /** A data: URL. Null when the slip could not be fetched — the form still
    * prints, with a labelled blank where the image would be. */
   slipDataUrl?: string | null;
+  /** Optional data:image/ QR code pointing to the public verification slip. */
+  qrDataUrl?: string | null;
   printedAt: string;
   printedByEmail: string;
 };
@@ -93,9 +95,26 @@ export function buildIntakeFormHtml(data: IntakeFormData): string {
     ? `<img class="slip" src="${escapeHtml(data.slipDataUrl)}" alt="สลิปการโอนเงิน" />`
     : `<div class="slip-missing">ไม่พบภาพสลิป — กรุณาแนบสลิปที่พิมพ์แยกไว้</div>`;
 
+  const safeQr = data.qrDataUrl && /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(data.qrDataUrl)
+    ? data.qrDataUrl
+    : null;
+
+  const headerBlock = safeQr
+    ? `<div class="header-row">
+        <div>
+          <h1>แบบฟอร์มรับบริจาคเงิน</h1>
+          <h2>${escapeHtml(truncateForPrint(data.printHeaderOrgName, HEADER_MAX))} · ปีการศึกษา ${escapeHtml(data.academicYear)}</h2>
+        </div>
+        <div class="qr-badge">
+          <img src="${escapeHtml(safeQr)}" alt="QR Code ตรวจสอบรายการ" />
+          <span>สแกนตรวจสอบ</span>
+        </div>
+      </div>`
+    : `<h1>แบบฟอร์มรับบริจาคเงิน</h1>
+      <h2>${escapeHtml(truncateForPrint(data.printHeaderOrgName, HEADER_MAX))} · ปีการศึกษา ${escapeHtml(data.academicYear)}</h2>`;
+
   const bodyHtml = `
-      <h1>แบบฟอร์มรับบริจาคเงิน</h1>
-      <h2>${escapeHtml(truncateForPrint(data.printHeaderOrgName, HEADER_MAX))} · ปีการศึกษา ${escapeHtml(data.academicYear)}</h2>
+      ${headerBlock}
 
       <table class="kv">
         <tr><th>รหัสอ้างอิง</th><td class="mono">${escapeHtml(data.referenceCode)}</td></tr>
@@ -151,6 +170,10 @@ export function buildIntakeFormHtml(data: IntakeFormData): string {
     border: 0.5pt solid #757575; text-align: center; font-family: 'Courier New', monospace; }
   .note { border: 0.5pt solid #BDBDBD; padding: 4pt; margin: 0 0 4pt; }
   .slip-box { border: 0.5pt solid #BDBDBD; padding: 3pt; text-align: center; }
+  .header-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8pt; margin-bottom: 3pt; }
+  .qr-badge { text-align: center; flex-shrink: 0; }
+  .qr-badge img { width: 17mm; height: 17mm; display: block; border: 0.5pt solid #D1D1D6; padding: 1pt; background: #FFFFFF; }
+  .qr-badge span { display: block; font-size: 6.5pt; color: #6C6C70; margin-top: 1pt; }
   /* The cap is what keeps this a one-page form: a tall phone screenshot would
      otherwise run onto a second sheet and separate the slip from its memo. */
   .slip-missing { height: 30mm; line-height: 30mm; color: #757575; }

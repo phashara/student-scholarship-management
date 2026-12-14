@@ -37,6 +37,7 @@ export type DonationRow = {
   donorEmail?: string | null;
   donorPhone?: string | null;
   alumniNote?: string | null;
+  receiptLookupToken?: string;
 };
 
 export type TaxDetails = {

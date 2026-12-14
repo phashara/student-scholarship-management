@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import { AlertTriangle, Printer, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { loadSlipImage, loadTaxDetails, type DonationRow } from '../adminService';
 import { waitForPrintReady } from '../utils/printHtml';
@@ -41,8 +42,20 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
     let cancelled = false;
 
     (async () => {
+      const makeQr = async (id: string, token?: string): Promise<string | null> => {
+        if (!token || typeof window === 'undefined') return null;
+        const url = `${window.location.origin}${window.location.pathname}#slip/${encodeURIComponent(id)}/${encodeURIComponent(token)}`;
+        return QRCode.toDataURL(url, {
+          width: 160,
+          margin: 1,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#1C1C1E', light: '#FFFFFF' },
+        }).catch(() => null);
+      };
+
       if (import.meta.env.DEV && devPreview) {
         const wantsTax = donation.taxTrack === 'tax_deduction';
+        const qrDataUrl = await makeQr('demo-thankyou', 'dev-preview-qr-token-1234567890');
         const sampleSlipSvg = donation.slipStorageError
           ? null
           : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -52,6 +65,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
           setSlipMissing(true);
           setSlipError('demo: previewing missing slip state');
         }
+        if (cancelled) return;
         setHtml(buildIntakeFormHtml({
           referenceCode: donation.referenceCode,
           fundTitle,
@@ -73,6 +87,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
           deliveryPreference: wantsTax ? 'postal' : null,
           wishMessage: 'ขอเป็นกำลังใจให้นิสิตคณะสังคมศาสตร์ตั้งใจเรียนครับ (ตัวอย่าง)',
           slipDataUrl: sampleSlipSvg,
+          qrDataUrl,
           printedAt: new Date().toLocaleString('th-TH'),
           printedByEmail: actorEmail,
         }));
@@ -81,7 +96,10 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
       }
 
       try {
-        const { data } = await loadTaxDetails({ donationId: donation.id, purpose: 'print' });
+        const [{ data }, qrDataUrl] = await Promise.all([
+          loadTaxDetails({ donationId: donation.id, purpose: 'print' }),
+          makeQr(donation.id, donation.receiptLookupToken),
+        ]);
 
         let slipDataUrl: string | null = null;
         try {
@@ -124,6 +142,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
           deliveryPreference: data.taxDetails?.deliveryPreference,
           wishMessage: donation.wishMessage,
           slipDataUrl,
+          qrDataUrl,
           printedAt: new Date().toLocaleString('th-TH'),
           printedByEmail: actorEmail,
         }));
