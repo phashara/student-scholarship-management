@@ -75,9 +75,6 @@ const DEV_THANKYOU_SAMPLE: { result: SubmitDonationResult; input: DonationFormIn
   },
 };
 
-const formatBaht = (satang: number) =>
-  (Number(satang || 0) / 100).toLocaleString('th-TH', { maximumFractionDigits: 2 });
-
 /**
  * The donor-facing entry.
  *
@@ -166,13 +163,6 @@ export const DonateApp: React.FC = () => {
       </Suspense>
     );
   }
-
-  const totalRaisedSatang = (funds || []).reduce((sum, f) => sum + Number(f.totalRaisedAmount || 0), 0);
-  const totalTargetSatang = (funds || []).reduce((sum, f) => sum + Number(f.targetAmount || 0), 0);
-  const totalConfirmedDonors = (funds || []).reduce((sum, f) => sum + Number(f.confirmedDonorCount || 0), 0);
-  const overallProgress = totalTargetSatang > 0
-    ? Math.min(100, Math.round((totalRaisedSatang / totalTargetSatang) * 100))
-    : 0;
 
   return (
     <div id="top" className="min-h-screen bg-[#F5F7F9] text-[#1F2933]">
@@ -310,28 +300,6 @@ export const DonateApp: React.FC = () => {
                 ))}
               </div>
             </div>
-
-            {/* Live summary badge on right side of Hero */}
-            {funds && funds.length > 0 && (
-              <div className="w-full max-w-xs shrink-0 rounded-2xl border border-white/20 bg-white/12 p-5 backdrop-blur-md">
-                <p className="text-xs font-medium text-white/80">ยอดบริจาคสะสมรวมปัจจุบัน</p>
-                <p className="mt-1 font-['Prompt',sans-serif] text-3xl font-bold tabular-nums text-white">
-                  ฿{formatBaht(totalRaisedSatang)}
-                </p>
-                <div className="mt-2 flex items-center justify-between text-xs text-white/85">
-                  <span>ยืนยันแล้ว {totalConfirmedDonors.toLocaleString('th-TH')} รายการ</span>
-                  {totalTargetSatang > 0 && <span className="font-semibold">{overallProgress}%</span>}
-                </div>
-                {totalTargetSatang > 0 && (
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/20">
-                    <div
-                      className="h-full rounded-full bg-[#E87524]"
-                      style={{ width: `${overallProgress}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
       </header>
