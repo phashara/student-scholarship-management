@@ -29,6 +29,11 @@ const QUICK_AMOUNTS = ['500', '1000', '2000', '5000', '10000'];
 const field =
   'mt-1.5 block w-full rounded-xl border border-[#D1D5DB] bg-white px-3.5 py-2.5 text-sm text-[#1F2933] transition placeholder:text-[#9CA3AF] focus:border-[#1683B8] focus:ring-2 focus:ring-[#1683B8]/15 focus:outline-none disabled:bg-[#F5F7F9] disabled:text-[#9CA3AF]';
 
+const currentTimeHHMM = (): string => {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+};
+
 const empty = (academicYear: string, defaultFundId: string): DonationFormInput => ({
   fundId: defaultFundId,
   academicYear,
@@ -37,7 +42,7 @@ const empty = (academicYear: string, defaultFundId: string): DonationFormInput =
   isAnonymousPublic: false,
   amount: '',
   transferDate: new Date().toLocaleDateString('en-CA'),
-  transferTime: '',
+  transferTime: currentTimeHHMM(),
   pdpaConsent: false,
 });
 
@@ -365,15 +370,30 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onOpenTaxPo
                   onChange={(e) => patch({ transferDate: e.target.value })}
                 />
               </Row>
-              <Row label="เวลาที่โอน" error={shown.transferTime} required>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-sm font-medium text-[#1F2933]">
+                    เวลาที่โอน <span className="text-[#DC2626]">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => patch({ transferTime: currentTimeHHMM() })}
+                    className="text-[11px] font-semibold text-[#1683B8] hover:text-[#0B5D7A] hover:underline disabled:opacity-50"
+                  >
+                    ใช้เวลาตอนนี้
+                  </button>
+                </div>
                 <input
                   className={field}
                   type="time"
                   disabled={busy}
                   value={value.transferTime}
+                  onFocus={() => { if (!value.transferTime) patch({ transferTime: currentTimeHHMM() }); }}
                   onChange={(e) => patch({ transferTime: e.target.value })}
                 />
-              </Row>
+                {shown.transferTime && <p className="mt-1 text-xs font-medium text-[#DC2626]">{shown.transferTime}</p>}
+              </div>
             </div>
 
             <SlipUploader file={slip} onChange={setSlip} disabled={busy} />
