@@ -75,7 +75,98 @@ type PromptDialogState =
   | { kind: 'release'; row: DonationRow }
   | null;
 
+const isDevPreviewHash = () =>
+  import.meta.env.DEV && window.location.hash.includes('preview=1');
+
+const DEV_PREVIEW_FUNDS: AdminFund[] = [
+  {
+    id: 'fund-demo-1',
+    title: 'ทุนสำหรับนิสิตที่ขาดแคลนทุนทรัพย์',
+    fundType: 'general_pool',
+    status: 'active',
+    targetAmount: 20_000_000,
+    initialCarryOverAmount: 5_000_000,
+    totalConfirmedAmount: 4_550_000,
+    confirmedDonorCount: 12,
+    printHeaderOrgName: 'คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร',
+  },
+];
+
+const DEV_PREVIEW_ROWS: DonationRow[] = [
+  {
+    id: 'demo-1',
+    referenceCode: 'DN-2569-0101',
+    fundId: 'fund-demo-1',
+    academicYear: '2569',
+    taxTrack: 'tax_deduction',
+    donorDisplayName: 'ดร.สมชาย ใจดี (ตัวอย่าง)',
+    amountSatang: 500_000,
+    amountThaiText: 'ห้าพันบาทถ้วน',
+    transferDate: '2026-12-14',
+    transferTime: '09:15',
+    workflowStatus: 'submitted',
+    isCountedInFundPool: false,
+    hasTaxDetails: true,
+    slipStoragePath: 'donation_slips/demo-1.jpg',
+    amendmentCount: 0,
+  },
+  {
+    id: 'demo-2',
+    referenceCode: 'DN-2569-0102',
+    fundId: 'fund-demo-1',
+    academicYear: '2569',
+    taxTrack: 'no_tax_deduction',
+    donorDisplayName: 'คุณวิภา ศิษย์เก่ารัฐศาสตร์ (ตัวอย่าง)',
+    amountSatang: 200_000,
+    amountThaiText: 'สองพันบาทถ้วน',
+    transferDate: '2026-12-13',
+    transferTime: '14:40',
+    workflowStatus: 'verified_in_faculty',
+    isCountedInFundPool: true,
+    hasTaxDetails: true,
+    slipStoragePath: 'donation_slips/demo-2.jpg',
+    amendmentCount: 1,
+  },
+  {
+    id: 'demo-3',
+    referenceCode: 'DN-2569-0103',
+    fundId: 'fund-demo-1',
+    academicYear: '2569',
+    taxTrack: 'tax_deduction',
+    donorDisplayName: 'บริษัท สังคมศาสตร์พัฒนา จำกัด (ตัวอย่าง)',
+    amountSatang: 1_000_000,
+    amountThaiText: 'หนึ่งหมื่นบาทถ้วน',
+    transferDate: '2026-12-12',
+    transferTime: '11:05',
+    workflowStatus: 'memo_forwarded',
+    isCountedInFundPool: true,
+    hasTaxDetails: true,
+    slipStoragePath: 'donation_slips/demo-3.jpg',
+    internalMemoRef: 'อว 0603.12/145',
+    amendmentCount: 0,
+  },
+  {
+    id: 'demo-4',
+    referenceCode: 'DN-2569-0104',
+    fundId: 'fund-demo-1',
+    academicYear: '2569',
+    taxTrack: 'no_tax_deduction',
+    donorDisplayName: 'คุณกานดา ทดสอบสลิปหาย (ตัวอย่าง)',
+    amountSatang: 100_000,
+    amountThaiText: 'หนึ่งพันบาทถ้วน',
+    transferDate: '2026-12-11',
+    transferTime: '16:20',
+    workflowStatus: 'submitted',
+    isCountedInFundPool: false,
+    hasTaxDetails: false,
+    slipStoragePath: '',
+    slipStorageError: 'demo: object not stored',
+    amendmentCount: 0,
+  },
+];
+
 export const DonationAdminDashboard: React.FC = () => {
+  const [devPreview, setDevPreview] = useState(isDevPreviewHash);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [rows, setRows] = useState<DonationRow[] | null>(null);
   const [funds, setFunds] = useState<AdminFund[]>([]);
@@ -102,17 +193,39 @@ export const DonationAdminDashboard: React.FC = () => {
 
   useEffect(() => onAuthStateChanged(auth, setUser), []);
 
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+    const onHash = () => setDevPreview(isDevPreviewHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
   const reload = useCallback(async () => {
     setError(null);
+    if (import.meta.env.DEV && devPreview) {
+      setRows(DEV_PREVIEW_ROWS.filter((r) =>
+        (!statusFilter || r.workflowStatus === statusFilter)
+        && (!fundFilter || r.fundId === fundFilter),
+      ));
+      return;
+    }
     try {
       setRows(await listDonations({ status: statusFilter || undefined, fundId: fundFilter || undefined }));
     } catch (e) {
       setRows([]);
       setError((e as { message?: string })?.message || 'โหลดรายการบริจาคไม่สำเร็จ — บัญชีนี้อาจไม่มีสิทธิ์');
     }
-  }, [statusFilter, fundFilter]);
+  }, [statusFilter, fundFilter, devPreview]);
 
-  useEffect(() => { if (user) reload(); }, [user, reload]);
+  useEffect(() => {
+    if (import.meta.env.DEV && devPreview) {
+      setFunds(DEV_PREVIEW_FUNDS);
+      setCanManageFunds(false);
+      void reload();
+      return;
+    }
+    if (user) void reload();
+  }, [user, reload, devPreview]);
 
   useEffect(() => {
     if (!user) { setCanManageFunds(false); return; }
@@ -152,6 +265,21 @@ export const DonationAdminDashboard: React.FC = () => {
 
   const showTax = async (row: DonationRow) => {
     setError(null);
+    if (import.meta.env.DEV && devPreview) {
+      setTaxShown({
+        id: row.id,
+        referenceCode: row.referenceCode,
+        details: {
+          entityType: row.referenceCode.endsWith('0103') ? 'juristic' : 'individual',
+          taxReceiptName: row.donorDisplayName,
+          taxId: '1-6501-00000-00-0 (ตัวอย่าง)',
+          receiptDeliveryAddress: '99 หมู่ 9 ต.ท่าโพธิ์ อ.เมือง จ.พิษณุโลก 65000 (ตัวอย่าง)',
+          phone: '081-234-5678',
+          deliveryPreference: 'postal',
+        },
+      });
+      return;
+    }
     try {
       // The only route to this data. donation_tax_details is read:if false for
       // every client, and this call writes an audit record in the same
@@ -237,7 +365,7 @@ export const DonationAdminDashboard: React.FC = () => {
     return { countedSatang, pendingCount, processedCount, slipErrorCount };
   }, [rows]);
 
-  if (user === undefined) {
+  if (user === undefined && !(import.meta.env.DEV && devPreview)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F2F2F7] p-8">
         <div className="flex items-center gap-3 rounded-2xl border border-black/[0.06] bg-white px-5 py-3.5 text-sm text-[#6C6C70] shadow-sm">
@@ -248,7 +376,7 @@ export const DonationAdminDashboard: React.FC = () => {
     );
   }
 
-  if (!user) {
+  if (!user && !(import.meta.env.DEV && devPreview)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F2F2F7] p-4">
         <div className="w-full max-w-md rounded-[28px] border border-black/[0.08] bg-white p-7 text-center shadow-xl">
@@ -268,6 +396,15 @@ export const DonationAdminDashboard: React.FC = () => {
           >
             เข้าสู่ระบบด้วยบัญชีมหาวิทยาลัย
           </button>
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              onClick={() => setDevPreview(true)}
+              className="mt-3 w-full rounded-full border border-[#D1D1D6] bg-[#F2F2F7] px-5 py-2.5 text-xs font-semibold text-[#3C3C43] transition hover:bg-[#E5E5EA]"
+            >
+              ดูตัวอย่างหน้าแดชบอร์ด (ข้อมูลจำลอง — เฉพาะ Dev)
+            </button>
+          )}
           {error && <p className="mt-3 text-sm font-medium text-[#FF3B30]">{error}</p>}
           <a
             href="#"
@@ -280,6 +417,8 @@ export const DonationAdminDashboard: React.FC = () => {
       </div>
     );
   }
+
+  const effectiveEmail = user?.email || 'preview-staff@nu.ac.th (Dev Preview)';
 
   return (
     <div className="min-h-screen bg-[#F2F2F7] text-[#1C1C1E]">
@@ -307,16 +446,27 @@ export const DonationAdminDashboard: React.FC = () => {
               <span>หน้าผู้บริจาค</span>
             </a>
             <span className="hidden rounded-full bg-[#F2F2F7] px-3 py-1.5 text-[#6C6C70] sm:inline">
-              {user.email}
+              {effectiveEmail}
             </span>
-            <button
-              type="button"
-              onClick={() => signOut(auth)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#FF3B30]/10 px-3 py-1.5 font-semibold text-[#C62828] transition hover:bg-[#FF3B30]/15"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>ออกจากระบบ</span>
-            </button>
+            {import.meta.env.DEV && devPreview ? (
+              <button
+                type="button"
+                onClick={() => setDevPreview(false)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#FF9500]/15 px-3 py-1.5 font-semibold text-[#B25E00] transition hover:bg-[#FF9500]/25"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>ออกจากโหมดพรีวิว</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => signOut(auth)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#FF3B30]/10 px-3 py-1.5 font-semibold text-[#C62828] transition hover:bg-[#FF3B30]/15"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>ออกจากระบบ</span>
+              </button>
+            )}
           </div>
         </div>
       </nav>
@@ -344,7 +494,7 @@ export const DonationAdminDashboard: React.FC = () => {
                 || FALLBACK_PRINT_HEADER)
             }
             academicYear={printing.academicYear}
-            actorEmail={user.email || ''}
+            actorEmail={effectiveEmail}
             onClose={() => setPrinting(null)}
           />
         </Suspense>
@@ -413,6 +563,11 @@ export const DonationAdminDashboard: React.FC = () => {
       )}
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {import.meta.env.DEV && devPreview && (
+          <div className="mb-4 rounded-2xl border border-[#5856D6]/30 bg-[#5856D6]/10 px-4 py-3 text-xs font-medium text-[#3F3D99]">
+            กำลังแสดงผลในโหมดพรีวิว UI ด้วยข้อมูลจำลอง (ทำงานเฉพาะเครื่องพัฒนา ไม่ติดขึ้น production)
+          </div>
+        )}
         {/* KPI Summary Cards */}
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-[22px] border border-black/[0.06] bg-white p-4 shadow-sm">

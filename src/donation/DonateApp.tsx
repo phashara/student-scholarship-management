@@ -29,7 +29,7 @@ const ACADEMIC_YEAR = '2569';
  */
 const DonationAdminDashboard = React.lazy(() => import('./admin/DonationAdminDashboard'));
 
-const isAdminRoute = () => window.location.hash.replace(/^#\/?/, '') === 'admin';
+const isAdminRoute = () => window.location.hash.replace(/^#\/?/, '').split('?')[0] === 'admin';
 
 const formatBaht = (satang: number) =>
   (Number(satang || 0) / 100).toLocaleString('th-TH', { maximumFractionDigits: 2 });
