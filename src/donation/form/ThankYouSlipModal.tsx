@@ -136,8 +136,7 @@ export const ThankYouSlipModal: React.FC<Props> = ({ result, fund, input, onClos
         </dl>
 
         <p className="mt-3 text-xs leading-relaxed text-[#6C6C70]">
-          เอกสารนี้ไม่ใช่ใบเสร็จรับเงินหรือใบกำกับภาษี หากท่านขอใบเสร็จเพื่อลดหย่อนภาษี
-          เจ้าหน้าที่จะทำบันทึกข้อความส่งกองคลัง และกองคลังเป็นผู้ออกเอกสารให้ตามที่อยู่ที่ท่านแจ้งไว้
+          เอกสารนี้ไม่ใช่ใบเสร็จรับเงินหรือใบกำกับภาษี
         </p>
 
         {printError && <p className="mt-3 text-sm font-medium text-[#FF3B30]">{printError}</p>}
