@@ -1,5 +1,6 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Printer, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import { AlertTriangle, Check, CheckCircle2, Copy, Printer, QrCode, X } from 'lucide-react';
 import type { DonationFormInput, PublicFundSummary, SubmitDonationResult } from '../types';
 import { waitForPrintReady } from '../utils/printHtml';
 import { buildThankYouSlipHtml, thankYouSlipRows } from '../utils/thankYouSlip';
@@ -18,12 +19,11 @@ const bahtFromSatang = (satang: number) =>
   `${(Number(satang || 0) / 100).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`;
 
 /**
- * The only thing the donor gets back.
+ * The donor's thank-you record.
  *
- * There is no confirmation email and no way to look a donation up later, both
- * decided deliberately (spec 6.2). Spec section 4 counts a donor who walks away
- * with nothing as a failure of the whole feature, so this is not a toast: it is
- * a printable record, and it says plainly that nothing will arrive by email.
+ * When the server returns a per-donation `receiptToken`, this modal renders a
+ * QR code (both on screen and on the printed A4 sheet) pointing back to the
+ * token-authenticated lookup route `#slip/<donationId>/<receiptToken>`.
  *
  * The taxpayer id and the receipt address are deliberately absent. This sheet
  * is meant to be printed and carried around, and the figures on it are all the
@@ -31,7 +31,32 @@ const bahtFromSatang = (satang: number) =>
  */
 export const ThankYouSlipModal: React.FC<Props> = ({ result, fund, input, onClose }) => {
   const [printError, setPrintError] = useState<string | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | undefined>(undefined);
+  const [copiedLink, setCopiedLink] = useState(false);
   const frame = useRef<HTMLIFrameElement | null>(null);
+
+  const slipUrl = useMemo(() => {
+    if (!result.receiptToken || typeof window === 'undefined') return null;
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return `${base}#slip/${encodeURIComponent(result.donationId)}/${encodeURIComponent(result.receiptToken)}`;
+  }, [result.donationId, result.receiptToken]);
+
+  useEffect(() => {
+    if (!slipUrl) {
+      setQrDataUrl(undefined);
+      return undefined;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(slipUrl, {
+      width: 220,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#1C1C1E', light: '#FFFFFF' },
+    })
+      .then((url) => { if (!cancelled) setQrDataUrl(url); })
+      .catch(() => { if (!cancelled) setQrDataUrl(undefined); });
+    return () => { cancelled = true; };
+  }, [slipUrl]);
 
   const slipData = {
     referenceCode: result.referenceCode,
@@ -43,8 +68,20 @@ export const ThankYouSlipModal: React.FC<Props> = ({ result, fund, input, onClos
     transferTime: result.transferTime,
     academicYear: input.academicYear,
     printedAt: new Date().toLocaleString('th-TH'),
+    qrDataUrl,
   };
   const rows = thankYouSlipRows(slipData);
+
+  const copySlipLink = async () => {
+    if (!slipUrl) return;
+    try {
+      await navigator.clipboard.writeText(slipUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts.
+    }
+  };
 
   const print = useCallback(async () => {
     setPrintError(null);
@@ -113,16 +150,42 @@ export const ThankYouSlipModal: React.FC<Props> = ({ result, fund, input, onClos
           </div>
         </div>
 
-        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-[#FF9500]/50 bg-[#FFF8EC] p-4 text-sm text-[#3C3C43]">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B25E00]" />
-          <div>
-            <p className="font-semibold text-[#1C1C1E]">กรุณาบันทึกหรือพิมพ์หน้านี้ไว้ก่อนปิด</p>
-            <p className="mt-1 text-xs leading-relaxed">
-              ระบบ<strong>ไม่ส่งอีเมล</strong>ยืนยันให้ และ<strong>ไม่มีหน้าค้นหาย้อนหลัง</strong>
-              หากปิดหน้านี้ไปแล้วจะไม่สามารถเปิดดูรหัสอ้างอิงนี้ได้อีก
-            </p>
+        {qrDataUrl && slipUrl ? (
+          <div className="mt-5 flex flex-col items-center gap-4 rounded-2xl border border-[#007AFF]/25 bg-[#F0F7FF] p-4 sm:flex-row">
+            <img
+              src={qrDataUrl}
+              alt="QR Code สำหรับเปิดดูใบขอบคุณ"
+              className="h-28 w-28 shrink-0 rounded-xl border border-black/[0.08] bg-white p-1.5 shadow-xs"
+            />
+            <div className="min-w-0 flex-1 text-center sm:text-left">
+              <p className="inline-flex items-center gap-1.5 font-['Prompt',sans-serif] text-sm font-semibold text-[#0055B3]">
+                <QrCode className="h-4 w-4" />
+                <span>บันทึกหรือสแกน QR Code เพื่อเปิดดูใบนี้ได้ทุกเมื่อ</span>
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-[#3C3C43]">
+                ท่านสามารถสแกน QR Code นี้หรือบันทึกลิงก์ไว้เพื่อเปิดดูใบขอบคุณและตรวจสอบสถานะการบริจาคได้ตลอดเวลา
+              </p>
+              <button
+                type="button"
+                onClick={copySlipLink}
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#007AFF] shadow-xs ring-1 ring-[#007AFF]/20 transition hover:bg-[#F7FAFF]"
+              >
+                {copiedLink ? <Check className="h-3.5 w-3.5 text-[#34C759]" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedLink ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกลิงก์ใบขอบคุณ'}</span>
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="mt-5 flex items-start gap-3 rounded-2xl border border-[#FF9500]/50 bg-[#FFF8EC] p-4 text-sm text-[#3C3C43]">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B25E00]" />
+            <div>
+              <p className="font-semibold text-[#1C1C1E]">กรุณาบันทึกหรือพิมพ์หน้านี้ไว้ก่อนปิด</p>
+              <p className="mt-1 text-xs leading-relaxed">
+                ระบบ<strong>ไม่ส่งอีเมล</strong>ยืนยันให้ กรุณาพิมพ์หรือบันทึกหน้านี้ไว้เป็นหลักฐาน
+              </p>
+            </div>
+          </div>
+        )}
 
         <dl className="mt-4 divide-y divide-[#E5E5EA] overflow-hidden rounded-2xl border border-[#E5E5EA] bg-[#FAFAFA]">
           {rows.map(([label, value]) => (

@@ -18,6 +18,7 @@ import type { DonationFormInput, PublicFundSummary, SubmitDonationResult } from 
 import { fetchPublicFunds } from './donationService';
 import { DonationForm } from './form/DonationForm';
 import { ThankYouSlipModal } from './form/ThankYouSlipModal';
+import { ThankYouSlipLookupPage } from './form/ThankYouSlipLookupPage';
 
 const ACADEMIC_YEAR = '2569';
 
@@ -32,6 +33,16 @@ const DonationAdminDashboard = React.lazy(() => import('./admin/DonationAdminDas
 const isAdminRoute = () => window.location.hash.replace(/^#\/?/, '').split('?')[0] === 'admin';
 const isThankYouPreviewHash = () => import.meta.env.DEV && window.location.hash === '#preview-thankyou';
 
+const parseSlipLookupRoute = (): { donationId: string; token: string } | null => {
+  const cleaned = window.location.hash.replace(/^#\/?/, '');
+  const match = cleaned.match(/^slip\/([^/]+)\/([^/?#]+)$/);
+  if (!match) return null;
+  return {
+    donationId: decodeURIComponent(match[1]),
+    token: decodeURIComponent(match[2]),
+  };
+};
+
 const DEV_THANKYOU_SAMPLE: { result: SubmitDonationResult; input: DonationFormInput } = {
   result: {
     donationId: 'demo-thankyou',
@@ -41,6 +52,7 @@ const DEV_THANKYOU_SAMPLE: { result: SubmitDonationResult; input: DonationFormIn
     transferDate: '2026-12-14',
     transferTime: '09:30',
     donorDisplayName: 'ดร.สมชาย ใจดี (ตัวอย่าง)',
+    receiptToken: 'dev-preview-qr-token-1234567890',
     slipStored: true,
   },
   input: {
@@ -70,6 +82,7 @@ const formatBaht = (satang: number) =>
  */
 export const DonateApp: React.FC = () => {
   const [adminRoute, setAdminRoute] = useState(isAdminRoute);
+  const [slipLookup, setSlipLookup] = useState(parseSlipLookupRoute);
   const [funds, setFunds] = useState<PublicFundSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [done, setDone] = useState<{ result: SubmitDonationResult; input: DonationFormInput } | null>(() =>
@@ -86,6 +99,7 @@ export const DonateApp: React.FC = () => {
   useEffect(() => {
     const onHashChange = () => {
       setAdminRoute(isAdminRoute());
+      setSlipLookup(parseSlipLookupRoute());
       if (isThankYouPreviewHash()) {
         setDone(DEV_THANKYOU_SAMPLE);
         setSlipOpen(true);
@@ -124,6 +138,10 @@ export const DonateApp: React.FC = () => {
       // Clipboard may be unavailable in restricted contexts; the code remains selectable.
     }
   };
+
+  if (slipLookup) {
+    return <ThankYouSlipLookupPage donationId={slipLookup.donationId} token={slipLookup.token} />;
+  }
 
   if (adminRoute) {
     return (

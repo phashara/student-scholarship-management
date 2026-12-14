@@ -143,3 +143,22 @@ test('the thank-you slip says who issues the receipt and that it is posted', () 
   // and the warning that nothing is emailed must survive
   assert.ok(html.includes('ไม่ได้ส่งอีเมล'));
 });
+
+test('the thank-you slip embeds a safe QR data URL and updates the retention note', () => {
+  const html = slip.buildThankYouSlipHtml({
+    ...slipData(),
+    qrDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+  });
+  assert.ok(html.includes('data:image/png;base64,iVBORw0KGgo='));
+  assert.ok(html.includes('สแกน QR Code'));
+  assert.equal(html.includes('ไม่มีหน้าค้นหาย้อนหลัง'), false);
+});
+
+test('the thank-you slip rejects non-image QR payloads', () => {
+  const html = slip.buildThankYouSlipHtml({
+    ...slipData(),
+    qrDataUrl: 'javascript:alert(1)',
+  });
+  assert.equal(html.includes('javascript:'), false);
+  assert.equal(html.includes('<img'), false);
+});

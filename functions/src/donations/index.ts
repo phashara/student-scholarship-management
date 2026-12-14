@@ -199,8 +199,20 @@ export const submitDonation = onCall(
       transferDate: result.transferDate,
       transferTime: result.transferTime,
       donorDisplayName: result.donorDisplayName,
+      receiptToken: result.receiptToken,
       slipStored,
     };
+  },
+);
+
+export const getDonationThankYouSlip = onCall(
+  { region, maxInstances: 10, invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    await enforceDonationRateLimit(request, 'thank_you_slip', 60, 60 * 1000);
+    return service().getThankYouSlip({
+      donationId: request.data?.donationId,
+      token: request.data?.token,
+    });
   },
 );
 

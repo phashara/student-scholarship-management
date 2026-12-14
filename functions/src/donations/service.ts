@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getStorage } from 'firebase-admin/storage';
 import type { Bucket } from '@google-cloud/storage';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -186,8 +186,25 @@ export type SubmitResult = {
   slipStoredAlready: boolean;
   slipStoragePath: string;
   slipMimeType: string;
+  /** Per-donation lookup token for the QR code on the thank-you slip. */
+  receiptToken?: string;
   /** false when an identical submissionToken had already been recorded. */
   created: boolean;
+};
+
+export type PublicThankYouSlip = {
+  donationId: string;
+  referenceCode: string;
+  fundId: string;
+  fundTitle: string;
+  donorDisplayName: string;
+  amountSatang: number;
+  amountThaiText: string;
+  transferDate: string;
+  transferTime: string;
+  academicYear: string;
+  workflowStatus: string;
+  slipStored: boolean;
 };
 
 export type DonationServiceDeps = {
@@ -258,6 +275,7 @@ export function createDonationService(deps: DonationServiceDeps) {
           slipStoredAlready: !data.slipStorageError,
           slipStoragePath: String(data.slipStoragePath || ''),
           slipMimeType: String(data.slipMimeType || 'image/jpeg'),
+          receiptToken: typeof data.receiptLookupToken === 'string' ? data.receiptLookupToken : undefined,
           created: false,
         };
       }
@@ -272,6 +290,7 @@ export function createDonationService(deps: DonationServiceDeps) {
       const sequence = Number(counter.get('nextSequence') || 1);
       const referenceCode = formatReferenceCode(donation.academicYear, sequence, randomPart());
       const slipStoragePath = `donation_slips/${donation.academicYear}/${donationId}.${extension}`;
+      const receiptLookupToken = randomBytes(24).toString('base64url');
 
       // Built field by field. The donation document must never carry taxDetails:
       // the taxpayer id and the receipt address live only in the locked
@@ -294,6 +313,7 @@ export function createDonationService(deps: DonationServiceDeps) {
         transferDate: donation.transferDate,
         transferTime: donation.transferTime,
         submissionToken: donation.submissionToken,
+        receiptLookupToken,
         pdpaConsent: true,
         hasTaxDetails: donation.taxDetails !== undefined,
         slipStoragePath,
@@ -350,6 +370,7 @@ export function createDonationService(deps: DonationServiceDeps) {
         slipStoredAlready: false,
         slipStoragePath,
         slipMimeType: imageType,
+        receiptToken: receiptLookupToken,
         created: true,
       };
     });
@@ -1055,8 +1076,64 @@ export function createDonationService(deps: DonationServiceDeps) {
     });
   }
 
+  /**
+   * Public token-authenticated lookup for the donor's QR thank-you slip.
+   *
+   * Returns only the non-sensitive fields printed on the thank-you slip plus
+   * the current workflowStatus. Taxpayer ID, receipt address, phone, email and
+   * slip storage path are never returned.
+   */
+  async function getThankYouSlip(input: {
+    donationId: unknown;
+    token: unknown;
+  }): Promise<PublicThankYouSlip> {
+    const notFound = new HttpsError('not-found', 'ไม่พบใบขอบคุณการบริจาคนี้ หรือลิงก์ไม่ถูกต้อง');
+    const donationId = typeof input.donationId === 'string' ? input.donationId.trim() : '';
+    const token = typeof input.token === 'string' ? input.token.trim() : '';
+    if (!/^[0-9a-f]{32}$/.test(donationId) || !/^[A-Za-z0-9_-]{24,64}$/.test(token)) {
+      throw notFound;
+    }
+
+    const snap = await db.doc(`donations/${donationId}`).get();
+    if (!snap.exists) throw notFound;
+    const data = snap.data() as DocumentData;
+    const storedToken = typeof data.receiptLookupToken === 'string' ? data.receiptLookupToken : '';
+    if (!storedToken) throw notFound;
+
+    const a = Buffer.from(storedToken, 'utf8');
+    const b = Buffer.from(token, 'utf8');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      throw notFound;
+    }
+
+    const fundId = String(data.fundId || '');
+    let fundTitle = fundId;
+    if (fundId) {
+      const summarySnap = await db.doc(`public_fund_summaries/${fundId}`).get();
+      if (summarySnap.exists) {
+        const title = summarySnap.get('title');
+        if (typeof title === 'string' && title) fundTitle = title;
+      }
+    }
+
+    return {
+      donationId,
+      referenceCode: String(data.referenceCode || ''),
+      fundId,
+      fundTitle,
+      donorDisplayName: String(data.donorDisplayName || ''),
+      amountSatang: Number(data.amountSatang || 0),
+      amountThaiText: String(data.amountThaiText || amountToThaiText(Number(data.amountSatang || 0))),
+      transferDate: String(data.transferDate || ''),
+      transferTime: String(data.transferTime || ''),
+      academicYear: String(data.academicYear || ''),
+      workflowStatus: String(data.workflowStatus || 'submitted'),
+      slipStored: !data.slipStorageError,
+    };
+  }
+
   return {
-    submit, attachSlip, getTaxDetails, getSlipImage, recordSlipStorageFailure, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
+    submit, attachSlip, getTaxDetails, getSlipImage, getThankYouSlip, recordSlipStorageFailure, updateWorkflowStatus, amend, releaseSlipHash, getAmendments,
     enforceIpRateLimit, createSlipUpload,
     upsertFund, syncPublicFundSummary, buildFundQrUpload,
   };

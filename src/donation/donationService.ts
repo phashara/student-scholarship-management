@@ -5,7 +5,7 @@ import { db } from '../firebase';
 import { getApp } from 'firebase/app';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {collection, getDocs} from 'firebase/firestore';
-import type { DonationFormInput, PublicFundSummary, SubmitDonationResult } from './types';
+import type { DonationFormInput, PublicFundSummary, PublicThankYouSlip, SubmitDonationResult } from './types';
 import { blobToBase64, resizeSlipImage } from './utils/imageResize';
 import { withTimeout } from './utils/withTimeout';
 
@@ -25,6 +25,23 @@ const callSubmitDonation = httpsCallable<
   { donation: unknown; slip: { stagingPath: string } | { bytesBase64: string } },
   SubmitDonationResult
 >(functions, 'submitDonation');
+
+const callGetThankYouSlip = httpsCallable<
+  { donationId: string; token: string },
+  PublicThankYouSlip
+>(functions, 'getDonationThankYouSlip');
+
+export async function fetchThankYouSlip(
+  donationId: string,
+  token: string,
+): Promise<PublicThankYouSlip> {
+  const { data } = await withTimeout(
+    callGetThankYouSlip({ donationId, token }),
+    FUND_LOAD_TIMEOUT_MS,
+    'slip-lookup-timeout',
+  );
+  return data;
+}
 
 /**
  * Reads the public figures only. This entry must never touch

@@ -52,8 +52,25 @@ export type SubmitDonationResult = {
   transferDate: string;
   transferTime: string;
   donorDisplayName: string;
+  /** Token for the QR code that re-opens this thank-you slip from the server. */
+  receiptToken?: string;
   /** Whether the donor's slip image actually reached the bucket. False means
    *  the donation is recorded but its evidence is not, and the donor has to be
    *  told rather than shown a printable slip that implies otherwise. */
+  slipStored: boolean;
+};
+
+export type PublicThankYouSlip = {
+  donationId: string;
+  referenceCode: string;
+  fundId: string;
+  fundTitle: string;
+  donorDisplayName: string;
+  amountSatang: number;
+  amountThaiText: string;
+  transferDate: string;
+  transferTime: string;
+  academicYear: string;
+  workflowStatus: string;
   slipStored: boolean;
 };
