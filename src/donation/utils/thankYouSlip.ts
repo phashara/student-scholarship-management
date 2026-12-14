@@ -39,7 +39,7 @@ export function buildThankYouSlipHtml(data: ThankYouSlipData): string {
     .join('\n        ');
 
   const bodyHtml = `
-      <h1>ใบขอบคุณการบริจาค</h1>
+      <h1>ขอขอบพระคุณสำหรับการบริจาคทุนการศึกษา</h1>
       <h2>คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร</h2>
       <table>
         ${rows}
@@ -50,13 +50,10 @@ export function buildThankYouSlipHtml(data: ThankYouSlipData): string {
         ตามที่อยู่ที่ท่านกรอกไว้
       </p>
       <p class="muted">ระบบไม่ได้ส่งอีเมลยืนยัน และไม่มีหน้าค้นหาย้อนหลัง กรุณาเก็บเอกสารนี้ไว้เป็นหลักฐาน</p>
-      <p class="muted">พิมพ์เมื่อ ${escapeHtml(data.printedAt)}</p>
-      <div class="signature">
-        <p>ลงชื่อเจ้าหน้าที่ผู้รับเรื่อง ............................................</p>
-      </div>`;
+      <p class="muted">พิมพ์เมื่อ ${escapeHtml(data.printedAt)}</p>`;
 
   return buildPrintDocument({
-    title: `ใบขอบคุณการบริจาค ${data.referenceCode}`,
+    title: `ขอขอบพระคุณสำหรับการบริจาคทุนการศึกษา ${data.referenceCode}`,
     bodyHtml,
   });
 }

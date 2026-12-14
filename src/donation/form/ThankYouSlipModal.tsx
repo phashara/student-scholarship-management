@@ -105,7 +105,7 @@ export const ThankYouSlipModal: React.FC<Props> = ({ result, fund, input, onClos
           </div>
           <div>
             <h2 id="thankyou-title" className="font-['Prompt',sans-serif] text-xl font-bold text-[#1C1C1E]">
-              ขอบคุณสำหรับการบริจาค
+              ขอขอบพระคุณสำหรับการบริจาคทุนการศึกษา
             </h2>
             <p className="mt-0.5 text-sm text-[#3C3C43]">
               คณะได้บันทึกการบริจาคของท่านเรียบร้อยแล้ว
