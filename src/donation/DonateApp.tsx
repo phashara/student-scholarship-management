@@ -177,7 +177,7 @@ export const DonateApp: React.FC = () => {
               <span>เปิดรับบริจาคสมทบทุนการศึกษา · ปีการศึกษา {ACADEMIC_YEAR}</span>
             </div>
             <h1 className="mt-3 font-['Prompt',sans-serif] text-2xl font-bold tracking-tight text-[#1C1C1E] sm:text-3xl">
-              ร่วมบริจาคเพื่อทุนการศึกษา
+              ร่วมบริจาคทุนการศึกษา
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#3C3C43]">
               ทุกยอดบริจาคของท่านส่งต่อเป็นโอกาสทางการศึกษาให้แก่นิสิตที่ขาดแคลนทุนทรัพย์

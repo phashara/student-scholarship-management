@@ -446,7 +446,7 @@ export default function App() {
                 className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#FFF4E5] px-3 py-2 text-[11px] font-semibold text-[#C2410C] transition-colors hover:bg-[#FFE8CC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9500]"
               >
                 <HeartHandshake className="h-3.5 w-3.5" aria-hidden="true" />
-                ร่วมบริจาคเพื่อทุนการศึกษา
+                ร่วมบริจาคทุนการศึกษา
               </a>
             </div>
 
