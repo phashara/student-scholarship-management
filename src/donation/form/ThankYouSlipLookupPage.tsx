@@ -29,21 +29,6 @@ const STATUS_DISPLAY: Record<string, { label: string; style: string }> = {
 const bahtFromSatang = (satang: number) =>
   `${(Number(satang || 0) / 100).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`;
 
-const DEV_PREVIEW_SLIP: PublicThankYouSlip = {
-  donationId: 'demo-thankyou',
-  referenceCode: 'DN-2569-0101',
-  fundId: 'fund-demo-1',
-  fundTitle: 'ทุนสำหรับนิสิตที่ขาดแคลนทุนทรัพย์',
-  donorDisplayName: 'ดร.สมชาย ใจดี (ตัวอย่าง)',
-  amountSatang: 200_000,
-  amountThaiText: 'สองพันบาทถ้วน',
-  transferDate: '2026-12-14',
-  transferTime: '09:30',
-  academicYear: '2569',
-  workflowStatus: 'verified_in_faculty',
-  slipStored: true,
-};
-
 export const ThankYouSlipLookupPage: React.FC<Props> = ({ donationId, token }) => {
   const [slip, setSlip] = useState<PublicThankYouSlip | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,11 +45,6 @@ export const ThankYouSlipLookupPage: React.FC<Props> = ({ donationId, token }) =
     let cancelled = false;
     setSlip(null);
     setError(null);
-
-    if (import.meta.env.DEV && donationId === 'demo-thankyou') {
-      setSlip(DEV_PREVIEW_SLIP);
-      return undefined;
-    }
 
     fetchThankYouSlip(donationId, token)
       .then((data) => { if (!cancelled) setSlip(data); })

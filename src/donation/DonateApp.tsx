@@ -37,7 +37,6 @@ const ACADEMIC_YEAR = '2569';
 const DonationAdminDashboard = React.lazy(() => import('./admin/DonationAdminDashboard'));
 
 const isAdminRoute = () => window.location.hash.replace(/^#\/?/, '').split('?')[0] === 'admin';
-const isThankYouPreviewHash = () => import.meta.env.DEV && window.location.hash === '#preview-thankyou';
 
 const parseSlipLookupRoute = (): { donationId: string; token: string } | null => {
   const cleaned = window.location.hash.replace(/^#\/?/, '');
@@ -47,31 +46,6 @@ const parseSlipLookupRoute = (): { donationId: string; token: string } | null =>
     donationId: decodeURIComponent(match[1]),
     token: decodeURIComponent(match[2]),
   };
-};
-
-const DEV_THANKYOU_SAMPLE: { result: SubmitDonationResult; input: DonationFormInput } = {
-  result: {
-    donationId: 'demo-thankyou',
-    referenceCode: 'DN-2569-0101',
-    amountSatang: 200_000,
-    amountThaiText: 'สองพันบาทถ้วน',
-    transferDate: '2026-12-14',
-    transferTime: '09:30',
-    donorDisplayName: 'ดร.สมชาย ใจดี (ตัวอย่าง)',
-    receiptToken: 'dev-preview-qr-token-1234567890',
-    slipStored: true,
-  },
-  input: {
-    fundId: 'fund-demo-1',
-    academicYear: ACADEMIC_YEAR,
-    taxTrack: 'tax_deduction',
-    donorDisplayName: 'ดร.สมชาย ใจดี (ตัวอย่าง)',
-    isAnonymousPublic: false,
-    amount: '2000',
-    transferDate: '2026-12-14',
-    transferTime: '09:30',
-    pdpaConsent: true,
-  },
 };
 
 /**
@@ -88,9 +62,7 @@ export const DonateApp: React.FC = () => {
   const [slipLookup, setSlipLookup] = useState(parseSlipLookupRoute);
   const [funds, setFunds] = useState<PublicFundSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ result: SubmitDonationResult; input: DonationFormInput } | null>(() =>
-    isThankYouPreviewHash() ? DEV_THANKYOU_SAMPLE : null,
-  );
+  const [done, setDone] = useState<{ result: SubmitDonationResult; input: DonationFormInput } | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
   const [taxPosterOpen, setTaxPosterOpen] = useState(false);
   /**
@@ -98,16 +70,12 @@ export const DonateApp: React.FC = () => {
    * the donor's say-so, so it is never torn down by the same render that
    * records the submit -- the defect this separate flag exists to prevent.
    */
-  const [slipOpen, setSlipOpen] = useState(isThankYouPreviewHash);
+  const [slipOpen, setSlipOpen] = useState(false);
 
   useEffect(() => {
     const onHashChange = () => {
       setAdminRoute(isAdminRoute());
       setSlipLookup(parseSlipLookupRoute());
-      if (isThankYouPreviewHash()) {
-        setDone(DEV_THANKYOU_SAMPLE);
-        setSlipOpen(true);
-      }
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -237,7 +205,7 @@ export const DonateApp: React.FC = () => {
       {done && done.result.slipStored && slipOpen && (
         <ThankYouSlipModal
           result={done.result}
-          fund={funds?.find((item) => item.id === done.input.fundId) || (import.meta.env.DEV ? funds?.[0] : undefined)}
+          fund={funds?.find((item) => item.id === done.input.fundId)}
           input={done.input}
           onClose={() => setSlipOpen(false)}
         />
