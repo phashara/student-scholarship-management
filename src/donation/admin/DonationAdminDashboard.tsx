@@ -742,7 +742,7 @@ export const DonationAdminDashboard: React.FC = () => {
                       {row.slipStorageError && (
                         <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#FF9500]/15 px-2 py-0.5 text-[10px] font-semibold text-[#B25E00]">
                           <AlertTriangle className="h-3 w-3" />
-                          ไม่มีภาพสลิป
+                          เก็บภาพสลิปไม่สำเร็จ
                         </span>
                       )}
                     </td>
