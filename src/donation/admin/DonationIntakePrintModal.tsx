@@ -10,6 +10,7 @@ type Props = {
   printHeaderOrgName: string;
   academicYear: string;
   actorEmail: string;
+  devPreview?: boolean;
   onClose: () => void;
 };
 
@@ -23,7 +24,7 @@ type Props = {
  * record of who put the taxpayer id on it.
  */
 export const DonationIntakePrintModal: React.FC<Props> = ({
-  donation, fundTitle, printHeaderOrgName, academicYear, actorEmail, onClose,
+  donation, fundTitle, printHeaderOrgName, academicYear, actorEmail, devPreview, onClose,
 }) => {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +41,45 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
     let cancelled = false;
 
     (async () => {
+      if (import.meta.env.DEV && devPreview) {
+        const wantsTax = donation.taxTrack === 'tax_deduction';
+        const sampleSlipSvg = donation.slipStorageError
+          ? null
+          : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+              `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="420" viewBox="0 0 320 420"><rect width="320" height="420" rx="16" fill="#F4F7FB" stroke="#CBD5E1" stroke-width="2"/><text x="160" y="60" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#0F172A">ตัวอย่างภาพสลิปโอนเงิน</text><text x="160" y="95" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#475569">${donation.referenceCode}</text><rect x="30" y="125" width="260" height="2" fill="#E2E8F0"/><text x="160" y="175" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="bold" fill="#007AFF">${(donation.amountSatang / 100).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท</text><text x="160" y="215" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#334155">${donation.transferDate} เวลา ${donation.transferTime}</text><text x="160" y="360" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#64748B">(ภาพจำลองสำหรับตรวจแบบฟอร์ม A4)</text></svg>`,
+            )}`;
+        if (donation.slipStorageError) {
+          setSlipMissing(true);
+          setSlipError('demo: previewing missing slip state');
+        }
+        setHtml(buildIntakeFormHtml({
+          referenceCode: donation.referenceCode,
+          fundTitle,
+          printHeaderOrgName,
+          academicYear,
+          donorDisplayName: donation.donorDisplayName,
+          donorEmail: 'donor-demo@example.com',
+          donorPhone: '081-234-5678',
+          amountSatang: donation.amountSatang,
+          amountThaiText: donation.amountThaiText,
+          transferDate: donation.transferDate,
+          transferTime: donation.transferTime,
+          taxTrack: donation.taxTrack,
+          entityType: wantsTax ? (donation.referenceCode.endsWith('0103') ? 'juristic' : 'individual') : null,
+          taxReceiptName: donation.donorDisplayName,
+          taxId: wantsTax ? '1650100000000' : null,
+          receiptDeliveryAddress: '99 หมู่ 9 ต.ท่าโพธิ์ อ.เมือง จ.พิษณุโลก 65000 (ตัวอย่าง)',
+          phone: '081-234-5678',
+          deliveryPreference: wantsTax ? 'postal' : null,
+          wishMessage: 'ขอเป็นกำลังใจให้นิสิตคณะสังคมศาสตร์ตั้งใจเรียนครับ (ตัวอย่าง)',
+          slipDataUrl: sampleSlipSvg,
+          printedAt: new Date().toLocaleString('th-TH'),
+          printedByEmail: actorEmail,
+        }));
+        setState('ready');
+        return;
+      }
+
       try {
         const { data } = await loadTaxDetails({ donationId: donation.id, purpose: 'print' });
 
@@ -96,7 +136,7 @@ export const DonationIntakePrintModal: React.FC<Props> = ({
     })();
 
     return () => { cancelled = true; };
-  }, [donation, fundTitle, printHeaderOrgName, academicYear, actorEmail]);
+  }, [donation, fundTitle, printHeaderOrgName, academicYear, actorEmail, devPreview]);
 
   /**
    * Drops the iframe from the previous print, if any.

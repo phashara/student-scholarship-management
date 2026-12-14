@@ -504,6 +504,7 @@ export const DonationAdminDashboard: React.FC = () => {
             }
             academicYear={printing.academicYear}
             actorEmail={effectiveEmail}
+            devPreview={import.meta.env.DEV && devPreview}
             onClose={() => setPrinting(null)}
           />
         </Suspense>
