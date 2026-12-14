@@ -30,6 +30,31 @@ const ACADEMIC_YEAR = '2569';
 const DonationAdminDashboard = React.lazy(() => import('./admin/DonationAdminDashboard'));
 
 const isAdminRoute = () => window.location.hash.replace(/^#\/?/, '').split('?')[0] === 'admin';
+const isThankYouPreviewHash = () => import.meta.env.DEV && window.location.hash === '#preview-thankyou';
+
+const DEV_THANKYOU_SAMPLE: { result: SubmitDonationResult; input: DonationFormInput } = {
+  result: {
+    donationId: 'demo-thankyou',
+    referenceCode: 'DN-2569-0101',
+    amountSatang: 200_000,
+    amountThaiText: 'สองพันบาทถ้วน',
+    transferDate: '2026-12-14',
+    transferTime: '09:30',
+    donorDisplayName: 'ดร.สมชาย ใจดี (ตัวอย่าง)',
+    slipStored: true,
+  },
+  input: {
+    fundId: 'fund-demo-1',
+    academicYear: ACADEMIC_YEAR,
+    taxTrack: 'tax_deduction',
+    donorDisplayName: 'ดร.สมชาย ใจดี (ตัวอย่าง)',
+    isAnonymousPublic: false,
+    amount: '2000',
+    transferDate: '2026-12-14',
+    transferTime: '09:30',
+    pdpaConsent: true,
+  },
+};
 
 const formatBaht = (satang: number) =>
   (Number(satang || 0) / 100).toLocaleString('th-TH', { maximumFractionDigits: 2 });
@@ -47,17 +72,25 @@ export const DonateApp: React.FC = () => {
   const [adminRoute, setAdminRoute] = useState(isAdminRoute);
   const [funds, setFunds] = useState<PublicFundSummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ result: SubmitDonationResult; input: DonationFormInput } | null>(null);
+  const [done, setDone] = useState<{ result: SubmitDonationResult; input: DonationFormInput } | null>(() =>
+    isThankYouPreviewHash() ? DEV_THANKYOU_SAMPLE : null,
+  );
   const [copiedRef, setCopiedRef] = useState(false);
   /**
    * Whether the slip is still on screen. It opens with `done` and closes on
    * the donor's say-so, so it is never torn down by the same render that
    * records the submit -- the defect this separate flag exists to prevent.
    */
-  const [slipOpen, setSlipOpen] = useState(false);
+  const [slipOpen, setSlipOpen] = useState(isThankYouPreviewHash);
 
   useEffect(() => {
-    const onHashChange = () => setAdminRoute(isAdminRoute());
+    const onHashChange = () => {
+      setAdminRoute(isAdminRoute());
+      if (isThankYouPreviewHash()) {
+        setDone(DEV_THANKYOU_SAMPLE);
+        setSlipOpen(true);
+      }
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -159,7 +192,7 @@ export const DonateApp: React.FC = () => {
       {done && done.result.slipStored && slipOpen && (
         <ThankYouSlipModal
           result={done.result}
-          fund={funds?.find((item) => item.id === done.input.fundId)}
+          fund={funds?.find((item) => item.id === done.input.fundId) || (import.meta.env.DEV ? funds?.[0] : undefined)}
           input={done.input}
           onClose={() => setSlipOpen(false)}
         />
