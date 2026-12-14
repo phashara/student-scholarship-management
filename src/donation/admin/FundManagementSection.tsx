@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { Pencil, PlusCircle, QrCode, Wallet } from 'lucide-react';
 import {
   createFundQrUploadUrl, listFundsForAdmin, satangToBaht, upsertScholarshipFund,
 } from '../adminService';
 
-const input = 'mt-1 w-full rounded-lg border border-[#C7C7CC] px-3 py-2 text-sm';
+const input =
+  'mt-1.5 w-full rounded-xl border border-[#D1D1D6] bg-white px-3.5 py-2.5 text-sm text-[#1C1C1E] transition focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 focus:outline-none disabled:bg-[#F2F2F7]';
 
 type FundRecord = Record<string, unknown> & { id: string };
 
@@ -111,36 +113,68 @@ export const FundManagementSection: React.FC = () => {
   };
 
   return (
-    <section className="mt-10">
-      <h2 className="text-lg font-semibold">กองทุน</h2>
+    <section className="mt-6 rounded-[24px] border border-black/[0.06] bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#5856D6]/12 text-[#5856D6]">
+          <Wallet className="h-5 w-5" />
+        </div>
+        <div>
+          <h2 className="font-['Prompt',sans-serif] text-base font-bold text-[#1C1C1E]">จัดการกองทุนรับบริจาค</h2>
+          <p className="text-xs text-[#6C6C70]">สำหรับผู้ดูแลระบบระดับสูง (Super Admin) เท่านั้น</p>
+        </div>
+      </div>
 
-      {funds === null ? <p className="mt-2 text-sm text-[#6C6C70]">กำลังโหลด...</p> : (
-        <div className="mt-3 overflow-x-auto rounded-xl border border-[#E5E5EA]">
+      {funds === null ? (
+        <p className="mt-4 text-sm text-[#6C6C70]">กำลังโหลด...</p>
+      ) : (
+        <div className="mt-4 overflow-x-auto rounded-2xl border border-[#E5E5EA]">
           <table className="w-full text-sm">
-            <thead className="bg-[#F2F2F7] text-left">
+            <thead className="bg-[#F2F2F7]/80 text-left text-xs font-semibold text-[#6C6C70]">
               <tr>
-                <th className="px-3 py-2">ชื่อกองทุน</th>
-                <th className="px-3 py-2">ยอดยกมา</th>
-                <th className="px-3 py-2">ยอดบริจาครอบนี้</th>
-                <th className="px-3 py-2">ผู้บริจาค</th>
-                <th className="px-3 py-2">สถานะ</th>
-                <th className="px-3 py-2"></th>
+                <th className="px-4 py-3">ชื่อกองทุน</th>
+                <th className="px-4 py-3 text-right">ยอดยกมา</th>
+                <th className="px-4 py-3 text-right">ยอดบริจาครอบนี้</th>
+                <th className="px-4 py-3 text-right">ผู้บริจาค</th>
+                <th className="px-4 py-3">สถานะ</th>
+                <th className="px-4 py-3 text-right">จัดการ</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-[#E5E5EA]">
               {funds.map((fund) => (
-                <tr key={fund.id} className="border-t border-[#E5E5EA]">
-                  <td className="px-3 py-2">{String(fund.title)}</td>
-                  <td className="px-3 py-2">{satangToBaht(Number(fund.initialCarryOverAmount || 0))}</td>
-                  <td className="px-3 py-2">{satangToBaht(Number(fund.totalConfirmedAmount || 0))}</td>
-                  <td className="px-3 py-2">{Number(fund.confirmedDonorCount || 0)}</td>
-                  <td className="px-3 py-2">{String(fund.status)}</td>
-                  <td className="px-3 py-2 text-right">
-                    <button type="button" className="text-[#007AFF]" onClick={() => edit(fund)}>แก้ไข</button>
-                    <label className="ml-3 cursor-pointer text-[#007AFF]">
-                      อัปโหลด QR
-                      <input type="file" accept="image/png,image/jpeg" className="hidden"
-                        onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadQr(fund.id, f); }} />
+                <tr key={fund.id} className="hover:bg-[#F9F9FB]">
+                  <td className="px-4 py-3 font-medium text-[#1C1C1E]">{String(fund.title)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{satangToBaht(Number(fund.initialCarryOverAmount || 0))}</td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#007AFF]">
+                    {satangToBaht(Number(fund.totalConfirmedAmount || 0))}
+                  </td>
+                  <td className="px-4 py-3 text-right tabular-nums">{Number(fund.confirmedDonorCount || 0)}</td>
+                  <td className="px-4 py-3">
+                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      fund.status === 'active'
+                        ? 'bg-[#34C759]/12 text-[#1E7E34]'
+                        : 'bg-[#F2F2F7] text-[#6C6C70]'
+                    }`}>
+                      {fund.status === 'active' ? 'เปิดรับบริจาค' : 'ปิดรับบริจาค'}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 font-medium text-[#3C3C43] hover:bg-[#F2F2F7]"
+                      onClick={() => edit(fund)}
+                    >
+                      <Pencil className="h-3 w-3" />
+                      <span>แก้ไข</span>
+                    </button>
+                    <label className="ml-2 inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#007AFF]/10 px-2.5 py-1 font-semibold text-[#0055B3] hover:bg-[#007AFF]/15">
+                      <QrCode className="h-3 w-3" />
+                      <span>อัปโหลด QR</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        className="hidden"
+                        onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadQr(fund.id, f); }}
+                      />
                     </label>
                   </td>
                 </tr>
@@ -150,12 +184,18 @@ export const FundManagementSection: React.FC = () => {
         </div>
       )}
 
-      <div className="mt-5 rounded-xl border border-[#E5E5EA] p-4">
-        <h3 className="text-sm font-semibold">{editing ? `แก้ไขกองทุน ${editing}` : 'เพิ่มกองทุนใหม่'}</h3>
+      <div className="mt-6 rounded-2xl border border-[#E5E5EA] bg-[#FAFAFA] p-5">
+        <div className="flex items-center gap-2">
+          <PlusCircle className="h-4 w-4 text-[#007AFF]" />
+          <h3 className="font-['Prompt',sans-serif] text-sm font-semibold text-[#1C1C1E]">
+            {editing ? `แก้ไขกองทุน ${editing}` : 'เพิ่มกองทุนใหม่'}
+          </h3>
+        </div>
         <p className="mt-1 text-xs text-[#6C6C70]">
           ยอดบริจาคสะสมและจำนวนผู้บริจาคแก้ที่นี่ไม่ได้ ตัวเลขเหล่านั้นมาจากการบันทึกและตรวจสอบรายการบริจาคเท่านั้น
         </p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+
+        <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
           {([
             ['title', 'ชื่อกองทุน'], ['printHeaderOrgName', 'ชื่อหน่วยงานบนเอกสาร'],
             ['bankName', 'ธนาคาร'], ['accountName', 'ชื่อบัญชี'], ['accountNumber', 'เลขที่บัญชี'],
@@ -163,38 +203,61 @@ export const FundManagementSection: React.FC = () => {
             ['restrictedDepartment', 'จำกัดเฉพาะภาควิชา (ไม่บังคับ)'],
           ] as const).map(([key, label]) => (
             <div key={key}>
-              <label className="block text-sm font-medium">{label}</label>
-              <input className={input} disabled={busy} value={form[key]}
-                onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+              <label className="block text-xs font-medium text-[#3C3C43]">{label}</label>
+              <input
+                className={input}
+                disabled={busy}
+                value={form[key]}
+                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+              />
             </div>
           ))}
           <div>
-            <label className="block text-sm font-medium">ประเภท</label>
-            <select className={input} disabled={busy} value={form.fundType}
-              onChange={(e) => setForm({ ...form, fundType: e.target.value })}>
+            <label className="block text-xs font-medium text-[#3C3C43]">ประเภท</label>
+            <select
+              className={input}
+              disabled={busy}
+              value={form.fundType}
+              onChange={(e) => setForm({ ...form, fundType: e.target.value })}
+            >
               <option value="named_fund">กองทุนเฉพาะชื่อ</option>
               <option value="general_pool">กองทุนกลาง</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium">สถานะ</label>
-            <select className={input} disabled={busy} value={form.status}
-              onChange={(e) => setForm({ ...form, status: e.target.value })}>
+            <label className="block text-xs font-medium text-[#3C3C43]">สถานะ</label>
+            <select
+              className={input}
+              disabled={busy}
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+            >
               <option value="active">เปิดรับบริจาค</option>
               <option value="closed">ปิดรับบริจาค</option>
             </select>
           </div>
         </div>
-        {error && <p className="mt-3 text-sm text-[#FF3B30]">{error}</p>}
-        {message && <p className="mt-3 text-sm text-[#34C759]">{message}</p>}
-        <div className="mt-4 flex gap-2">
-          <button type="button" onClick={save} disabled={busy}
-            className="rounded-xl bg-[#007AFF] px-4 py-2.5 font-semibold text-white disabled:opacity-60">
+
+        {error && <p className="mt-3 text-sm font-medium text-[#FF3B30]">{error}</p>}
+        {message && <p className="mt-3 text-sm font-medium text-[#248A3D]">{message}</p>}
+
+        <div className="mt-5 flex gap-2">
+          <button
+            type="button"
+            onClick={save}
+            disabled={busy}
+            className="rounded-xl bg-[#007AFF] px-5 py-2.5 font-['Prompt',sans-serif] text-sm font-semibold text-white shadow-sm transition hover:bg-[#0066D6] disabled:opacity-60"
+          >
             {busy ? 'กำลังบันทึก...' : 'บันทึกกองทุน'}
           </button>
           {editing && (
-            <button type="button" onClick={() => { setEditing(null); setForm(emptyForm()); }}
-              className="rounded-xl border border-[#C7C7CC] px-4 py-2.5">ยกเลิก</button>
+            <button
+              type="button"
+              onClick={() => { setEditing(null); setForm(emptyForm()); }}
+              className="rounded-xl border border-[#D1D1D6] bg-white px-4 py-2.5 text-sm font-medium text-[#3C3C43] hover:bg-[#F2F2F7]"
+            >
+              ยกเลิก
+            </button>
           )}
         </div>
       </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ReceiptText } from 'lucide-react';
 import type { DonationFormInput } from '../types';
 
 type Props = {
@@ -11,7 +12,7 @@ type Props = {
 };
 
 const field =
-  'mt-1 block w-full rounded-lg border border-[#C7C7CC] px-3 py-2 text-sm focus:border-[#007AFF] focus:outline-none disabled:bg-[#F2F2F7]';
+  'mt-1.5 block w-full rounded-xl border border-[#D1D1D6] bg-white px-3.5 py-2.5 text-sm text-[#1C1C1E] transition placeholder:text-[#AEAEB2] focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/15 focus:outline-none disabled:bg-[#F2F2F7] disabled:text-[#8E8E93]';
 
 const Row: React.FC<{ label: string; error?: string; required?: boolean; children: React.ReactNode }> = ({
   label, error, required, children,
@@ -21,7 +22,7 @@ const Row: React.FC<{ label: string; error?: string; required?: boolean; childre
       {label} {required && <span className="text-[#FF3B30]">*</span>}
     </label>
     {children}
-    {error && <p className="mt-1 text-sm text-[#FF3B30]">{error}</p>}
+    {error && <p className="mt-1 text-xs font-medium text-[#FF3B30]">{error}</p>}
   </div>
 );
 
@@ -35,39 +36,45 @@ const Row: React.FC<{ label: string; error?: string; required?: boolean; childre
  * server refuses one that arrives on that track anyway.
  */
 export const TaxTrackFields: React.FC<Props> = ({ value, errors, disabled, showTaxFields, onChange }) => (
-  <fieldset className="space-y-4 rounded-xl border border-[#E5E5EA] bg-[#FAFAFA] p-4">
-    <legend className="px-1 text-sm font-semibold text-[#1C1C1E]">
-      ข้อมูลสำหรับออกใบเสร็จรับเงิน
+  <fieldset className="space-y-4 rounded-2xl border border-[#007AFF]/20 bg-[#F8FAFF] p-4 sm:p-5">
+    <legend className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 font-['Prompt',sans-serif] text-xs font-semibold text-[#0055B3] shadow-xs ring-1 ring-[#007AFF]/15">
+      <ReceiptText className="h-3.5 w-3.5" />
+      <span>ข้อมูลสำหรับออกใบเสร็จรับเงิน</span>
     </legend>
-    <p className="text-xs text-[#6C6C70]">
+    <p className="text-xs leading-relaxed text-[#6C6C70]">
       คณะสังคมศาสตร์ มหาวิทยาลัยนเรศวร ออกใบเสร็จรับเงินให้ผู้บริจาคทุกราย
       และจัดส่งตามที่อยู่ที่ท่านกรอกไว้ จึงจำเป็นต้องขอข้อมูลส่วนนี้
     </p>
 
-    {showTaxFields && (
-      <Row label="ประเภทผู้บริจาค" error={errors.entityType} required>
-        <select
-          className={field}
-          disabled={disabled}
-          value={value.entityType || ''}
-          onChange={(e) => onChange({ entityType: e.target.value })}
-        >
-          <option value="">เลือกประเภท</option>
-          <option value="individual">บุคคลธรรมดา</option>
-          <option value="juristic">นิติบุคคล</option>
-        </select>
-      </Row>
-    )}
+    <div className="grid gap-4 sm:grid-cols-2">
+      {showTaxFields && (
+        <Row label="ประเภทผู้บริจาค" error={errors.entityType} required>
+          <select
+            className={field}
+            disabled={disabled}
+            value={value.entityType || ''}
+            onChange={(e) => onChange({ entityType: e.target.value })}
+          >
+            <option value="">เลือกประเภท</option>
+            <option value="individual">บุคคลธรรมดา</option>
+            <option value="juristic">นิติบุคคล</option>
+          </select>
+        </Row>
+      )}
 
-    <Row label="ชื่อสำหรับออกใบเสร็จ" error={errors.taxReceiptName} required>
-      <input
-        className={field}
-        disabled={disabled}
-        maxLength={300}
-        value={value.taxReceiptName || ''}
-        onChange={(e) => onChange({ taxReceiptName: e.target.value })}
-      />
-    </Row>
+      <div className={showTaxFields ? '' : 'sm:col-span-2'}>
+        <Row label="ชื่อสำหรับออกใบเสร็จ" error={errors.taxReceiptName} required>
+          <input
+            className={field}
+            disabled={disabled}
+            maxLength={300}
+            placeholder="ระบุคำนำหน้า ชื่อ-นามสกุล หรือชื่อบริษัท"
+            value={value.taxReceiptName || ''}
+            onChange={(e) => onChange({ taxReceiptName: e.target.value })}
+          />
+        </Row>
+      </div>
+    </div>
 
     {showTaxFields && (
       <Row label="เลขประจำตัวผู้เสียภาษี (13 หลัก)" error={errors.taxId} required>
@@ -76,6 +83,7 @@ export const TaxTrackFields: React.FC<Props> = ({ value, errors, disabled, showT
           disabled={disabled}
           inputMode="numeric"
           maxLength={13}
+          placeholder="XXXXXXXXXXXXX"
           value={value.taxId || ''}
           onChange={(e) => onChange({ taxId: e.target.value.replace(/[^0-9]/g, '') })}
         />
@@ -88,36 +96,40 @@ export const TaxTrackFields: React.FC<Props> = ({ value, errors, disabled, showT
         disabled={disabled}
         rows={3}
         maxLength={1000}
+        placeholder="บ้านเลขที่ หมู่ ถนน ตำบล อำเภอ จังหวัด รหัสไปรษณีย์"
         value={value.receiptDeliveryAddress || ''}
         onChange={(e) => onChange({ receiptDeliveryAddress: e.target.value })}
       />
     </Row>
 
-    <Row label="หมายเลขโทรศัพท์สำหรับติดต่อเรื่องเอกสาร" error={errors.phone} required>
-      <input
-        className={field}
-        disabled={disabled}
-        inputMode="tel"
-        maxLength={30}
-        value={value.phone || ''}
-        onChange={(e) => onChange({ phone: e.target.value })}
-      />
-    </Row>
-
-    {showTaxFields && (
-      <Row label="ช่องทางรับเอกสาร" error={errors.deliveryPreference} required>
-        <select
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Row label="หมายเลขโทรศัพท์สำหรับติดต่อเรื่องเอกสาร" error={errors.phone} required>
+        <input
           className={field}
           disabled={disabled}
-          value={value.deliveryPreference || ''}
-          onChange={(e) => onChange({ deliveryPreference: e.target.value })}
-        >
-          <option value="">เลือกช่องทาง</option>
-          <option value="postal">ส่งทางไปรษณีย์</option>
-          <option value="pickup">มารับเองที่คณะ</option>
-          <option value="email">ส่งทางอีเมล</option>
-        </select>
+          inputMode="tel"
+          maxLength={30}
+          placeholder="08X-XXX-XXXX"
+          value={value.phone || ''}
+          onChange={(e) => onChange({ phone: e.target.value })}
+        />
       </Row>
-    )}
+
+      {showTaxFields && (
+        <Row label="ช่องทางรับเอกสาร" error={errors.deliveryPreference} required>
+          <select
+            className={field}
+            disabled={disabled}
+            value={value.deliveryPreference || ''}
+            onChange={(e) => onChange({ deliveryPreference: e.target.value })}
+          >
+            <option value="">เลือกช่องทาง</option>
+            <option value="postal">ส่งทางไปรษณีย์</option>
+            <option value="pickup">มารับเองที่คณะ</option>
+            <option value="email">ส่งทางอีเมล</option>
+          </select>
+        </Row>
+      )}
+    </div>
   </fieldset>
 );

@@ -50,6 +50,9 @@ import { ScholarshipApplication, TimelineConfig, PublishedApplication } from './
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'form' | 'timeline' | 'announcements' | 'status' | 'applicants' | 'admin'>(() => {
+    if (typeof window !== 'undefined' && window.location.hash === '#announcements-awarded') {
+      return 'announcements';
+    }
     const initialConfig = loadTimelineConfig();
     return initialConfig.systemPhase === 'open' ? 'form' : 'announcements';
   });
@@ -255,6 +258,7 @@ export default function App() {
             onViewApplication={(app) => setSelectedApplication(app)}
             isAdminLoggedIn={isAdminLoggedIn}
             onRefreshApplications={refreshApplications}
+            initialSubTab={typeof window !== 'undefined' && window.location.hash === '#announcements-awarded' ? 'awarded' : 'interview'}
           />
         )}
 

@@ -42,6 +42,7 @@ interface AnnouncementsSectionProps {
   onViewApplication?: (app: ScholarshipApplication) => void;
   isAdminLoggedIn?: boolean;
   onRefreshApplications?: () => void;
+  initialSubTab?: 'interview' | 'awarded';
 }
 
 export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
@@ -50,9 +51,10 @@ export const AnnouncementsSection: React.FC<AnnouncementsSectionProps> = ({
   onViewApplication,
   isAdminLoggedIn = false,
   onRefreshApplications,
+  initialSubTab = 'interview',
 }) => {
   // Tab: 'interview' (รายชื่อผู้มีสิทธิ์สัมภาษณ์) or 'awarded' (รายชื่อผู้ได้รับทุนการศึกษา)
-  const [activeSubTab, setActiveSubTab] = useState<'interview' | 'awarded'>('interview');
+  const [activeSubTab, setActiveSubTab] = useState<'interview' | 'awarded'>(initialSubTab);
   const [selectedDept, setSelectedDept] = useState<string>('all');
   const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>(timelineConfig?.academicYear || '2569');
   const [searchQuery, setSearchQuery] = useState<string>('');

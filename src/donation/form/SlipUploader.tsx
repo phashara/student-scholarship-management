@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ImagePlus, Trash2, UploadCloud } from 'lucide-react';
 
 type Props = {
   file: File | null;
@@ -45,26 +46,71 @@ export const SlipUploader: React.FC<Props> = ({ file, onChange, error, disabled 
       <label htmlFor="slip" className="block text-sm font-medium text-[#1C1C1E]">
         สลิปการโอนเงิน <span className="text-[#FF3B30]">*</span>
       </label>
-      <p className="mt-1 text-xs text-[#6C6C70]">
+      <p className="mt-0.5 text-xs text-[#6C6C70]">
         ถ่ายภาพหรือบันทึกหน้าจอสลิปให้เห็นยอดเงิน วันเวลา และเลขที่รายการ ระบบจะย่อขนาดให้อัตโนมัติ
       </p>
-      <input
-        id="slip"
-        type="file"
-        accept="image/jpeg,image/png"
-        disabled={disabled}
-        onChange={handle}
-        className="mt-2 block w-full rounded-lg border border-[#C7C7CC] bg-white px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-[#F2F2F7] file:px-3 file:py-1.5 file:text-sm disabled:opacity-60"
-      />
-      {preview && (
-        <img
-          src={preview}
-          alt="ตัวอย่างสลิปที่เลือก"
-          className="mt-3 max-h-64 rounded-lg border border-[#E5E5EA] object-contain"
-        />
+
+      <div className="mt-2">
+        <label
+          htmlFor="slip"
+          className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-6 text-center transition ${
+            disabled
+              ? 'cursor-not-allowed border-[#E5E5EA] bg-[#F2F2F7] opacity-60'
+              : file
+                ? 'border-[#34C759]/50 bg-[#F2FFF5]/60 hover:bg-[#F2FFF5]'
+                : 'border-[#C7C7CC] bg-[#FAFAFA] hover:border-[#007AFF] hover:bg-[#F0F7FF]/50'
+          }`}
+        >
+          {file ? (
+            <ImagePlus className="h-7 w-7 text-[#248A3D]" />
+          ) : (
+            <UploadCloud className="h-7 w-7 text-[#007AFF]" />
+          )}
+          <span className="mt-2 text-sm font-semibold text-[#1C1C1E]">
+            {file ? 'เปลี่ยนภาพสลิปการโอนเงิน' : 'คลิกเพื่อเลือกภาพสลิปการโอนเงิน'}
+          </span>
+          <span className="mt-0.5 text-xs text-[#6C6C70]">
+            รองรับไฟล์ JPG หรือ PNG
+          </span>
+          <input
+            id="slip"
+            type="file"
+            accept="image/jpeg,image/png"
+            disabled={disabled}
+            onChange={handle}
+            className="sr-only"
+          />
+        </label>
+      </div>
+
+      {preview && file && (
+        <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-[#E5E5EA] bg-[#FAFAFA] p-3 sm:flex-row sm:items-center">
+          <img
+            src={preview}
+            alt="ตัวอย่างสลิปที่เลือก"
+            className="h-44 w-full rounded-xl border border-[#E5E5EA] bg-white object-contain sm:h-32 sm:w-32 sm:shrink-0"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-[#1C1C1E]">{file.name}</p>
+            <p className="mt-0.5 text-xs text-[#6C6C70] tabular-nums">
+              {(file.size / 1024).toFixed(1)} KB · {file.type}
+            </p>
+            {!disabled && (
+              <button
+                type="button"
+                onClick={() => onChange(null)}
+                className="mt-2 inline-flex items-center gap-1 rounded-lg border border-[#FF3B30]/30 bg-white px-2.5 py-1 text-xs font-medium text-[#FF3B30] transition hover:bg-[#FFF5F5]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>ลบภาพนี้</span>
+              </button>
+            )}
+          </div>
+        </div>
       )}
+
       {(localError || error) && (
-        <p className="mt-2 text-sm text-[#FF3B30]">{localError || error}</p>
+        <p className="mt-2 text-xs font-medium text-[#FF3B30]">{localError || error}</p>
       )}
     </div>
   );
