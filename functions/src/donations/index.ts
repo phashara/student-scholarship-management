@@ -445,3 +445,52 @@ export const getDonationAmendments = onCall(
     return service().getAmendments(actor, { donationId: request.data?.donationId });
   },
 );
+
+/**
+ * Records and returns visitor statistics (today / month / total in Asia/Bangkok
+ * time) for the public donation portal. Client passes `countVisit: false` when
+ * the current browser session has already been counted so refreshes read fresh
+ * figures without inflating the counter.
+ */
+export const recordDonationPageVisit = onCall(
+  { region, maxInstances: 10, invoker: 'public', enforceAppCheck: true },
+  async (request) => {
+    const countVisit = request.data?.countVisit !== false;
+    if (countVisit) {
+      await enforceDonationRateLimit(request, 'visit_count', 30, 60 * 60 * 1000);
+    }
+    const bangkokNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const todayKey = bangkokNow.toISOString().slice(0, 10);
+    const monthKey = bangkokNow.toISOString().slice(0, 7);
+    const ref = db().collection('site_metrics').doc('donate_visitors');
+
+    return db().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const data = snap.data() || {};
+      const baseToday = data.todayKey === todayKey ? Number(data.todayCount || 0) : 0;
+      const baseMonth = data.monthKey === monthKey ? Number(data.monthCount || 0) : 0;
+      const baseTotal = Number(data.totalCount || 0);
+
+      if (!countVisit) {
+        return { today: baseToday, month: baseMonth, total: baseTotal };
+      }
+
+      const today = baseToday + 1;
+      const month = baseMonth + 1;
+      const total = baseTotal + 1;
+      tx.set(
+        ref,
+        {
+          todayKey,
+          todayCount: today,
+          monthKey,
+          monthCount: month,
+          totalCount: total,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+      return { today, month, total };
+    });
+  },
+);

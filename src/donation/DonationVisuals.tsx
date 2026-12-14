@@ -1,5 +1,6 @@
 import React from 'react';
-import { Award, ArrowUp, CheckCircle2, FileText, Heart, Sparkles, X } from 'lucide-react';
+import { Award, ArrowUp, CheckCircle2, Eye, FileText, Heart, Sparkles, X } from 'lucide-react';
+import type { DonationVisitorStats } from './types';
 
 /**
  * 100% code-rendered SVG mascot: a friendly smiling scholarship box dressed in
@@ -299,3 +300,50 @@ export const CampaignBottomPoster: React.FC<{ onOpenTaxPoster: () => void }> = (
     </div>
   </section>
 );
+
+/**
+ * Compact institutional visitor counter bar (today / this month / all-time)
+ * displayed at the bottom of the donation portal above the footer.
+ */
+export const VisitorStatsBar: React.FC<{ stats: DonationVisitorStats | null }> = ({ stats }) => {
+  const fmt = (n: number | undefined) => (typeof n === 'number' ? n.toLocaleString('th-TH') : '—');
+  return (
+    <section
+      aria-label="สถิติผู้เข้าชมหน้าบริจาค"
+      className="mt-6 rounded-2xl border border-[#DCEBF4] bg-white px-5 py-4 shadow-xs"
+    >
+      <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+        <div className="flex items-center gap-2.5 text-[#0B5D7A]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF7FA] text-[#1683B8]">
+            <Eye className="h-4 w-4" />
+          </div>
+          <div>
+            <p className="font-['Prompt',sans-serif] text-sm font-bold text-[#1F2933]">ผู้เข้าชม</p>
+            <p className="text-[11px] text-[#6B7280]">สถิติการเข้าชมหน้าบริจาคทุนการศึกษา</p>
+          </div>
+        </div>
+
+        <div className="grid w-full grid-cols-3 divide-x divide-[#E5E7EB] sm:w-auto sm:min-w-[340px]">
+          <div className="px-4 text-center">
+            <p className="text-[11px] font-medium text-[#6B7280]">วันนี้</p>
+            <p className="mt-0.5 font-['Prompt',sans-serif] text-lg font-bold tabular-nums text-[#0B5D7A]">
+              {fmt(stats?.today)}
+            </p>
+          </div>
+          <div className="px-4 text-center">
+            <p className="text-[11px] font-medium text-[#6B7280]">เดือนนี้</p>
+            <p className="mt-0.5 font-['Prompt',sans-serif] text-lg font-bold tabular-nums text-[#1683B8]">
+              {fmt(stats?.month)}
+            </p>
+          </div>
+          <div className="px-4 text-center">
+            <p className="text-[11px] font-medium text-[#6B7280]">ทั้งหมด</p>
+            <p className="mt-0.5 font-['Prompt',sans-serif] text-lg font-bold tabular-nums text-[#1F2933]">
+              {fmt(stats?.total)}
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};

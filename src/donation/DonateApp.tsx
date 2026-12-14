@@ -19,12 +19,12 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
-import type { DonationFormInput, PublicFundSummary, SubmitDonationResult } from './types';
-import { fetchPublicFunds } from './donationService';
+import type { DonationFormInput, DonationVisitorStats, PublicFundSummary, SubmitDonationResult } from './types';
+import { fetchPublicFunds, recordDonationVisit } from './donationService';
 import { DonationForm } from './form/DonationForm';
 import { ThankYouSlipModal } from './form/ThankYouSlipModal';
 import { ThankYouSlipLookupPage } from './form/ThankYouSlipLookupPage';
-import { CampaignBottomPoster, SmilingBoxMascot, TaxDeductionPosterModal } from './DonationVisuals';
+import { CampaignBottomPoster, SmilingBoxMascot, TaxDeductionPosterModal, VisitorStatsBar } from './DonationVisuals';
 
 const ACADEMIC_YEAR = '2569';
 
@@ -65,6 +65,7 @@ export const DonateApp: React.FC = () => {
   const [done, setDone] = useState<{ result: SubmitDonationResult; input: DonationFormInput } | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
   const [taxPosterOpen, setTaxPosterOpen] = useState(false);
+  const [visitorStats, setVisitorStats] = useState<DonationVisitorStats | null>(null);
   /**
    * Whether the slip is still on screen. It opens with `done` and closes on
    * the donor's say-so, so it is never torn down by the same render that
@@ -100,6 +101,15 @@ export const DonateApp: React.FC = () => {
     if (adminRoute) return undefined;
     return loadFunds();
   }, [adminRoute, loadFunds]);
+
+  useEffect(() => {
+    if (adminRoute || slipLookup) return undefined;
+    let cancelled = false;
+    recordDonationVisit()
+      .then((stats) => { if (!cancelled) setVisitorStats(stats); })
+      .catch(() => { /* visitor stats are non-blocking */ });
+    return () => { cancelled = true; };
+  }, [adminRoute, slipLookup]);
 
   const copyReference = async (refCode: string) => {
     try {
@@ -398,6 +408,9 @@ export const DonateApp: React.FC = () => {
 
         {/* 100% Code-Built Bottom Promotional & Transparency Poster */}
         <CampaignBottomPoster onOpenTaxPoster={() => setTaxPosterOpen(true)} />
+
+        {/* Visitor Statistics Bar (Today / Month / Total) */}
+        <VisitorStatsBar stats={visitorStats} />
       </main>
 
       {/* Official NU SocSci Institutional Footer */}

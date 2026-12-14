@@ -74,3 +74,9 @@ export type PublicThankYouSlip = {
   workflowStatus: string;
   slipStored: boolean;
 };
+
+export type DonationVisitorStats = {
+  today: number;
+  month: number;
+  total: number;
+};

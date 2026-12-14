@@ -31,7 +31,7 @@ test('every donation callable enforces App Check and runs in asia-southeast1', (
   const callables = ['submitDonation', 'getDonationThankYouSlip', 'getDonationTaxDetails',
     'updateDonationWorkflowStatus', 'amendDonation', 'releaseSlipHash', 'upsertScholarshipFund',
     'createFundQrUploadUrl', 'createSlipUploadUrl', 'getDonationAmendments',
-    'getDonationSlipImage', 'attachDonationSlip'];
+    'getDonationSlipImage', 'attachDonationSlip', 'recordDonationPageVisit'];
   for (const name of callables) {
     const fn = fns[name];
     assert.ok(fn, `${name} is not exported`);

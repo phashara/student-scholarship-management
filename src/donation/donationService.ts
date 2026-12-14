@@ -5,7 +5,7 @@ import { db } from '../firebase';
 import { getApp } from 'firebase/app';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {collection, getDocs} from 'firebase/firestore';
-import type { DonationFormInput, PublicFundSummary, PublicThankYouSlip, SubmitDonationResult } from './types';
+import type { DonationFormInput, DonationVisitorStats, PublicFundSummary, PublicThankYouSlip, SubmitDonationResult } from './types';
 import { blobToBase64, resizeSlipImage } from './utils/imageResize';
 import { withTimeout } from './utils/withTimeout';
 
@@ -30,6 +30,35 @@ const callGetThankYouSlip = httpsCallable<
   { donationId: string; token: string },
   PublicThankYouSlip
 >(functions, 'getDonationThankYouSlip');
+
+const callRecordDonationVisit = httpsCallable<
+  { countVisit: boolean },
+  DonationVisitorStats
+>(functions, 'recordDonationPageVisit');
+
+const VISIT_SESSION_KEY = 'socsci_donate_visit_counted_v1';
+
+export async function recordDonationVisit(): Promise<DonationVisitorStats> {
+  let alreadyCounted = false;
+  try {
+    alreadyCounted = window.sessionStorage.getItem(VISIT_SESSION_KEY) === '1';
+  } catch {
+    // Private browsing or blocked storage — fall back to counting once.
+  }
+  const { data } = await withTimeout(
+    callRecordDonationVisit({ countVisit: !alreadyCounted }),
+    FUND_LOAD_TIMEOUT_MS,
+    'visit-stats-timeout',
+  );
+  if (!alreadyCounted) {
+    try {
+      window.sessionStorage.setItem(VISIT_SESSION_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return data;
+}
 
 export async function fetchThankYouSlip(
   donationId: string,
