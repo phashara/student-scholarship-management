@@ -18,36 +18,42 @@ export const SmilingBoxMascot: React.FC<{ className?: string }> = ({ className =
     aria-label="มาสคอตกล่องทุนการศึกษาชุดครุยมหาวิทยาลัยนเรศวร คณะสังคมศาสตร์"
   >
     {/* Soft ground shadow */}
-    <ellipse cx="100" cy="184" rx="56" ry="8" fill="#06394D" fillOpacity="0.22" />
+    <ellipse cx="100" cy="184" rx="56" ry="8" fill="#06394D" fillOpacity="0.22" className="mascot-shadow" />
 
     {/* Sparkles */}
-    <path d="M24 48L27 56L35 59L27 62L24 70L21 62L13 59L21 56L24 48Z" fill="#BAE6FD" />
-    <path d="M174 38L176.5 44.5L183 47L176.5 49.5L174 56L171.5 49.5L165 47L171.5 44.5L174 38Z" fill="#FFFFFF" />
-    <circle cx="170" cy="110" r="3.5" fill="#7DD3FC" />
-    <circle cx="30" cy="126" r="3" fill="#E0F2FE" />
+    <path d="M24 48L27 56L35 59L27 62L24 70L21 62L13 59L21 56L24 48Z" fill="#BAE6FD" className="mascot-sparkle-1" />
+    <path d="M174 38L176.5 44.5L183 47L176.5 49.5L174 56L171.5 49.5L165 47L171.5 44.5L174 38Z" fill="#FFFFFF" className="mascot-sparkle-2" />
+    <circle cx="170" cy="110" r="3.5" fill="#7DD3FC" className="mascot-sparkle-1" />
+    <circle cx="30" cy="126" r="3" fill="#E0F2FE" className="mascot-sparkle-2" />
 
-    {/* Cute box lid with sky-blue Faculty of Social Sciences bow (no cap) */}
-    <rect x="48" y="38" width="104" height="20" rx="8" fill="#FFFFFF" stroke="#0B5D7A" strokeWidth="2.8" />
-    <path d="M100 38C91 25 76 27 80 38H100Z" fill="#5CC2F2" stroke="#0B5D7A" strokeWidth="2.4" strokeLinejoin="round" />
-    <path d="M100 38C109 25 124 27 120 38H100Z" fill="#5CC2F2" stroke="#0B5D7A" strokeWidth="2.4" strokeLinejoin="round" />
-    <circle cx="100" cy="37" r="4.5" fill="#1683B8" stroke="#0B5D7A" strokeWidth="2" />
-    <rect x="92" y="38" width="16" height="20" fill="#5CC2F2" />
+    <g className="mascot-body">
+    {/* Animated tilting head + lid + expressive face */}
+    <g className="mascot-head">
+      {/* Cute box lid with sky-blue Faculty of Social Sciences bow (no cap) */}
+      <rect x="48" y="38" width="104" height="20" rx="8" fill="#FFFFFF" stroke="#0B5D7A" strokeWidth="2.8" />
+      <path d="M100 38C91 25 76 27 80 38H100Z" fill="#5CC2F2" stroke="#0B5D7A" strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M100 38C109 25 124 27 120 38H100Z" fill="#5CC2F2" stroke="#0B5D7A" strokeWidth="2.4" strokeLinejoin="round" />
+      <circle cx="100" cy="37" r="4.5" fill="#1683B8" stroke="#0B5D7A" strokeWidth="2" />
+      <rect x="92" y="38" width="16" height="20" fill="#5CC2F2" />
 
-    {/* Smiling box head */}
-    <rect x="54" y="56" width="92" height="54" rx="14" fill="#EEF7FA" stroke="#0B5D7A" strokeWidth="2.8" />
+      {/* Smiling box head */}
+      <rect x="54" y="56" width="92" height="54" rx="14" fill="#EEF7FA" stroke="#0B5D7A" strokeWidth="2.8" />
 
-    {/* Happy eyes */}
-    <circle cx="80" cy="80" r="4.8" fill="#1F2933" />
-    <circle cx="78.5" cy="78.5" r="1.5" fill="#FFFFFF" />
-    <circle cx="120" cy="80" r="4.8" fill="#1F2933" />
-    <circle cx="118.5" cy="78.5" r="1.5" fill="#FFFFFF" />
+      {/* Happy eyes (with gentle blink) */}
+      <g className="mascot-eyes">
+        <circle cx="80" cy="80" r="4.8" fill="#1F2933" />
+        <circle cx="78.5" cy="78.5" r="1.5" fill="#FFFFFF" />
+        <circle cx="120" cy="80" r="4.8" fill="#1F2933" />
+        <circle cx="118.5" cy="78.5" r="1.5" fill="#FFFFFF" />
+      </g>
 
-    {/* Rosy cheeks */}
-    <ellipse cx="69" cy="88" rx="6.5" ry="3.8" fill="#FDA4AF" fillOpacity="0.72" />
-    <ellipse cx="131" cy="88" rx="6.5" ry="3.8" fill="#FDA4AF" fillOpacity="0.72" />
+      {/* Rosy cheeks */}
+      <ellipse cx="69" cy="88" rx="6.5" ry="3.8" fill="#FDA4AF" fillOpacity="0.72" />
+      <ellipse cx="131" cy="88" rx="6.5" ry="3.8" fill="#FDA4AF" fillOpacity="0.72" />
 
-    {/* Warm smile */}
-    <path d="M89 89C93 97 107 97 111 89" stroke="#1F2933" strokeWidth="3.3" strokeLinecap="round" />
+      {/* Warm smile */}
+      <path d="M89 89C93 97 107 97 111 89" stroke="#1F2933" strokeWidth="3.3" strokeLinecap="round" className="mascot-smile" />
+    </g>
 
     {/* NU Academic Gown — White sheer robe body & sleeves */}
     <path
@@ -120,16 +126,24 @@ export const SmilingBoxMascot: React.FC<{ className?: string }> = ({ className =
     <rect x="115" y="106" width="12" height="70" fill="#F26522" />
     <rect x="118" y="106" width="6" height="70" fill="#18181B" />
 
+    {/* Animated waving right arm (friendly greeting gesture) */}
+    <g className="mascot-wave-arm">
+      <path d="M158 134C170 128 178 116 177 104" stroke="#0B5D7A" strokeWidth="4.5" strokeLinecap="round" />
+      <circle cx="177" cy="102" r="5.5" fill="#EEF7FA" stroke="#0B5D7A" strokeWidth="2.5" />
+    </g>
+
     {/* Twin silver NU chest pins on both sashes (matching photo) */}
     <circle cx="79" cy="126" r="4.2" fill="#E5E7EB" stroke="#6B7280" strokeWidth="1.2" />
     <circle cx="79" cy="126" r="1.8" fill="#FFFFFF" />
     <circle cx="121" cy="126" r="4.2" fill="#E5E7EB" stroke="#6B7280" strokeWidth="1.2" />
     <circle cx="121" cy="126" r="1.8" fill="#FFFFFF" />
+    </g>
 
     {/* Little heart floating beside */}
     <path
       d="M158 70C158 66.5 161 64 164 64C166 64 167.5 65.2 168.5 66.8C169.5 65.2 171 64 173 64C176 64 179 66.5 179 70C179 75 168.5 81 168.5 81C168.5 81 158 75 158 70Z"
       fill="#F43F5E"
+      className="mascot-heart"
     />
   </svg>
 );
