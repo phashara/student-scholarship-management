@@ -2,8 +2,10 @@ import React from 'react';
 import { Award, ArrowUp, CheckCircle2, FileText, Heart, Sparkles, X } from 'lucide-react';
 
 /**
- * 100% code-rendered SVG mascot: a friendly smiling scholarship gift box
- * wearing a graduation cap, styled in NU SocSci sky-blue tones.
+ * 100% code-rendered SVG mascot: a friendly smiling scholarship box dressed in
+ * the authentic Naresuan University Thai academic gown (ครุยวิทยฐานะ ม.นเรศวร —
+ * white sheer robe with black/gold/grey/orange trim bands, no mortarboard cap)
+ * and a sky-blue Faculty of Social Sciences chest pin.
  */
 export const SmilingBoxMascot: React.FC<{ className?: string }> = ({ className = 'h-40 w-40' }) => (
   <svg
@@ -12,57 +14,86 @@ export const SmilingBoxMascot: React.FC<{ className?: string }> = ({ className =
     xmlns="http://www.w3.org/2000/svg"
     className={className}
     role="img"
-    aria-label="มาสคอตกล่องทุนการศึกษาคณะสังคมศาสตร์"
+    aria-label="มาสคอตกล่องทุนการศึกษาชุดครุยมหาวิทยาลัยนเรศวร คณะสังคมศาสตร์"
   >
-    {/* Soft glow & shadow */}
-    <ellipse cx="100" cy="176" rx="52" ry="10" fill="#06394D" fillOpacity="0.22" />
+    {/* Soft ground shadow */}
+    <ellipse cx="100" cy="180" rx="54" ry="9" fill="#06394D" fillOpacity="0.22" />
 
-    {/* Floating sparkles */}
-    <path d="M30 62L33 70L41 73L33 76L30 84L27 76L19 73L27 70L30 62Z" fill="#BAE6FD" />
-    <path d="M168 48L170.5 54.5L177 57L170.5 59.5L168 66L165.5 59.5L159 57L165.5 54.5L168 48Z" fill="#FFFFFF" />
-    <circle cx="164" cy="112" r="4" fill="#7DD3FC" />
-    <circle cx="36" cy="128" r="3.5" fill="#E0F2FE" />
+    {/* Sparkles */}
+    <path d="M26 52L29 60L37 63L29 66L26 74L23 66L15 63L23 60L26 52Z" fill="#BAE6FD" />
+    <path d="M172 42L174.5 48.5L181 51L174.5 53.5L172 60L169.5 53.5L163 51L169.5 48.5L172 42Z" fill="#FFFFFF" />
+    <circle cx="168" cy="116" r="3.5" fill="#7DD3FC" />
+    <circle cx="32" cy="130" r="3" fill="#E0F2FE" />
 
-    {/* Graduation cap tilted slightly on top */}
-    <g transform="rotate(-6 100 56)">
-      <polygon points="100,26 148,44 100,62 52,44" fill="#1F2933" stroke="#0B5D7A" strokeWidth="2.5" strokeLinejoin="round" />
-      <path d="M74 52V66C74 71 86 75 100 75C114 75 126 71 126 66V52" fill="#2D3B48" />
-      {/* Tassel */}
-      <path d="M100 44L138 52V74" stroke="#7DD3FC" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="138" cy="77" r="4.5" fill="#BAE6FD" />
-      <circle cx="100" cy="44" r="3.5" fill="#5CC2F2" />
-    </g>
+    {/* Cute box lid (no cap — authentic NU graduation style) */}
+    <rect x="46" y="42" width="108" height="22" rx="9" fill="#FFFFFF" stroke="#0B5D7A" strokeWidth="3" />
+    {/* Ribbon bow on top of the box */}
+    <path d="M100 42C90 28 74 30 78 42H100Z" fill="#5CC2F2" stroke="#0B5D7A" strokeWidth="2.5" strokeLinejoin="round" />
+    <path d="M100 42C110 28 126 30 122 42H100Z" fill="#5CC2F2" stroke="#0B5D7A" strokeWidth="2.5" strokeLinejoin="round" />
+    <circle cx="100" cy="41" r="5" fill="#1683B8" stroke="#0B5D7A" strokeWidth="2" />
+    {/* Lid ribbon band */}
+    <rect x="91" y="42" width="18" height="22" fill="#5CC2F2" />
 
-    {/* Cute box lid */}
-    <rect x="44" y="72" width="112" height="22" rx="9" fill="#FFFFFF" stroke="#0B5D7A" strokeWidth="3" />
-    {/* Ribbon across lid */}
-    <rect x="91" y="72" width="18" height="22" fill="#5CC2F2" />
-
-    {/* Main box body */}
-    <rect x="50" y="92" width="100" height="74" rx="16" fill="#EEF7FA" stroke="#0B5D7A" strokeWidth="3" />
-    {/* Vertical ribbon stripe */}
-    <rect x="91" y="92" width="18" height="74" fill="#BAE6FD" fillOpacity="0.65" />
-
-    {/* Cute arms */}
-    <path d="M50 122C38 122 33 114 36 106" stroke="#0B5D7A" strokeWidth="4" strokeLinecap="round" />
-    <path d="M150 122C162 122 167 114 164 106" stroke="#0B5D7A" strokeWidth="4" strokeLinecap="round" />
+    {/* Main smiling box head / upper body */}
+    <rect x="52" y="62" width="96" height="58" rx="14" fill="#EEF7FA" stroke="#0B5D7A" strokeWidth="3" />
 
     {/* Happy smiling face */}
-    <circle cx="78" cy="122" r="5" fill="#1F2933" />
-    <circle cx="76.5" cy="120.5" r="1.6" fill="#FFFFFF" />
-    <circle cx="122" cy="122" r="5" fill="#1F2933" />
-    <circle cx="120.5" cy="120.5" r="1.6" fill="#FFFFFF" />
+    <circle cx="79" cy="88" r="5" fill="#1F2933" />
+    <circle cx="77.5" cy="86.5" r="1.6" fill="#FFFFFF" />
+    <circle cx="121" cy="88" r="5" fill="#1F2933" />
+    <circle cx="119.5" cy="86.5" r="1.6" fill="#FFFFFF" />
 
     {/* Rosy cheeks */}
-    <ellipse cx="67" cy="130" rx="7" ry="4" fill="#FDA4AF" fillOpacity="0.7" />
-    <ellipse cx="133" cy="130" rx="7" ry="4" fill="#FDA4AF" fillOpacity="0.7" />
+    <ellipse cx="68" cy="96" rx="7" ry="4" fill="#FDA4AF" fillOpacity="0.72" />
+    <ellipse cx="132" cy="96" rx="7" ry="4" fill="#FDA4AF" fillOpacity="0.72" />
 
-    {/* Big warm smile */}
-    <path d="M88 131C92 140 108 140 112 131" stroke="#1F2933" strokeWidth="3.5" strokeLinecap="round" />
+    {/* Warm smile */}
+    <path d="M88 97C92 106 108 106 112 97" stroke="#1F2933" strokeWidth="3.5" strokeLinecap="round" />
 
-    {/* Little heart badge */}
+    {/* NU Academic Gown (ครุยผ้าโปร่งสีขาว ม.นเรศวร) */}
     <path
-      d="M156 84C156 80.5 159 78 162 78C164 78 165.5 79.2 166.5 80.8C167.5 79.2 169 78 171 78C174 78 177 80.5 177 84C177 89 166.5 95 166.5 95C166.5 95 156 89 156 84Z"
+      d="M52 114C40 120 34 140 38 164C44 170 60 173 100 173C140 173 156 170 162 164C166 140 160 120 148 114Z"
+      fill="#FFFFFF"
+      fillOpacity="0.96"
+      stroke="#0B5D7A"
+      strokeWidth="3"
+      strokeLinejoin="round"
+    />
+
+    {/* Left & right sheer robe sleeve cuffs with NU trim (black + gold + orange + grey) */}
+    <path d="M38 148L54 144L56 156L38 160Z" fill="#1F2933" />
+    <path d="M38 152L54.8 148.5" stroke="#D4AF37" strokeWidth="2.2" />
+    <path d="M38 155.5L55.2 152" stroke="#E87524" strokeWidth="2" />
+
+    <path d="M162 148L146 144L144 156L162 160Z" fill="#1F2933" />
+    <path d="M162 152L145.2 148.5" stroke="#D4AF37" strokeWidth="2.2" />
+    <path d="M162 155.5L144.8 152" stroke="#E87524" strokeWidth="2" />
+
+    {/* Front NU Samrot Sash Bands (แถบสำรด: ดำ-ทอง-เทา-แสด-ทอง) */}
+    {/* Left sash */}
+    <path d="M74 114L68 172H83L86 114Z" fill="#1F2933" />
+    <line x1="76.5" y1="115" x2="71.5" y2="171" stroke="#D4AF37" strokeWidth="2.2" />
+    <line x1="79.5" y1="115" x2="75" y2="171" stroke="#E87524" strokeWidth="2.2" />
+    <line x1="82.5" y1="115" x2="78.5" y2="171" stroke="#9CA3AF" strokeWidth="1.8" />
+    <line x1="84.8" y1="115" x2="81.2" y2="171" stroke="#D4AF37" strokeWidth="1.6" />
+
+    {/* Right sash */}
+    <path d="M126 114L132 172H117L114 114Z" fill="#1F2933" />
+    <line x1="123.5" y1="115" x2="128.5" y2="171" stroke="#D4AF37" strokeWidth="2.2" />
+    <line x1="120.5" y1="115" x2="125" y2="171" stroke="#E87524" strokeWidth="2.2" />
+    <line x1="117.5" y1="115" x2="121.5" y2="171" stroke="#9CA3AF" strokeWidth="1.8" />
+    <line x1="115.2" y1="115" x2="118.8" y2="171" stroke="#D4AF37" strokeWidth="1.6" />
+
+    {/* Inner white shirt collar */}
+    <path d="M88 114L100 128L112 114Z" fill="#EEF7FA" stroke="#0B5D7A" strokeWidth="1.8" strokeLinejoin="round" />
+
+    {/* Faculty of Social Sciences sky-blue chest pin (เข็มวิทยฐานะสีฟ้า-ทอง อกซ้าย) */}
+    <circle cx="110" cy="137" r="5.5" fill="#1683B8" stroke="#D4AF37" strokeWidth="2" />
+    <circle cx="110" cy="137" r="2" fill="#FFFFFF" />
+
+    {/* Little heart floating beside */}
+    <path
+      d="M158 76C158 72.5 161 70 164 70C166 70 167.5 71.2 168.5 72.8C169.5 71.2 171 70 173 70C176 70 179 72.5 179 76C179 81 168.5 87 168.5 87C168.5 87 158 81 158 76Z"
       fill="#F43F5E"
     />
   </svg>

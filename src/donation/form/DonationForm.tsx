@@ -121,10 +121,6 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onOpenTaxPo
     }
   };
 
-  const fundProgress = chosenFund && chosenFund.targetAmount > 0
-    ? Math.min(100, Math.round((chosenFund.totalRaisedAmount / chosenFund.targetAmount) * 100))
-    : 0;
-
   return (
     <form
       onSubmit={onSubmit}
@@ -217,33 +213,6 @@ export const DonationForm: React.FC<Props> = ({ funds, academicYear, onOpenTaxPo
                 <p className="mt-1">กรุณาติดต่อเจ้าหน้าที่คณะ (โทร. 055-961999) เพื่อสอบถามเลขที่บัญชีของกองทุนนี้</p>
               </div>
             ) : null}
-
-            {chosenFund && (
-              <div className="rounded-2xl bg-[#F5F7F9] p-3.5 text-xs">
-                <div className="flex items-center justify-between text-[#4B5563]">
-                  <span>ยอดบริจาคสะสมของกองทุนนี้</span>
-                  {chosenFund.targetAmount > 0 && (
-                    <span className="font-bold tabular-nums text-[#1683B8]">{fundProgress}%</span>
-                  )}
-                </div>
-                <p className="mt-1 font-['Prompt',sans-serif] text-base font-bold tabular-nums text-[#1F2933]">
-                  {(chosenFund.totalRaisedAmount / 100).toLocaleString('th-TH')} บาท
-                  {chosenFund.targetAmount > 0 && (
-                    <span className="text-xs font-normal text-[#6B7280]">
-                      {' '}/ {(chosenFund.targetAmount / 100).toLocaleString('th-TH')} บาท
-                    </span>
-                  )}
-                </p>
-                {chosenFund.targetAmount > 0 && (
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#0B5D7A] to-[#1683B8] transition-all duration-500"
-                      style={{ width: `${fundProgress}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
 
             {/* Receipt & Tax Deduction Assurance Box + Poster CTA */}
             <div className="rounded-2xl border border-[#1683B8]/25 bg-[#EEF7FA]/80 p-4 text-xs leading-relaxed text-[#0B5D7A]">
