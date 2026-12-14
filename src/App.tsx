@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth } from './firebase';
 import {
@@ -26,7 +26,9 @@ import { AnnouncementsSection } from './components/AnnouncementsSection';
 import { ApplicantListSection } from './components/ApplicantListSection';
 import { ApplicationSlipModal } from './components/ApplicationSlipModal';
 import { Header } from './components/Header';
-import { ReviewerDashboard } from './components/ReviewerDashboard';
+const ReviewerDashboard = lazy(() =>
+  import('./components/ReviewerDashboard').then((m) => ({ default: m.ReviewerDashboard })),
+);
 import { ScholarshipForm } from './components/ScholarshipForm';
 import { ScoringCriteriaModal } from './components/ScoringCriteriaModal';
 import { StatusTracker } from './components/StatusTracker';
@@ -282,17 +284,25 @@ export default function App() {
 
         {activeTab === 'admin' && (
           isAdminLoggedIn ? (
-            <ReviewerDashboard
-              applications={applications}
-              onRefresh={refreshApplications}
-              onViewApplication={(app) => setSelectedApplication(app)}
-              onOpenScoringModal={() => setIsScoringModalOpen(true)}
-              timelineConfig={timelineConfig}
-              onUpdateTimelineConfig={handleUpdateTimelineConfig}
-              onDeleteApplication={handleDeleteApplication}
-              onClearAllApplications={handleClearAllApplications}
-              onNavigateToAnnouncements={() => setActiveTab('announcements')}
-            />
+            <Suspense
+              fallback={
+                <div className="bg-white rounded-[24px] p-10 text-center border border-black/[0.08] shadow-sm text-sm text-[#8E8E93] my-8">
+                  กำลังโหลดหน้าสำหรับคณะกรรมการ...
+                </div>
+              }
+            >
+              <ReviewerDashboard
+                applications={applications}
+                onRefresh={refreshApplications}
+                onViewApplication={(app) => setSelectedApplication(app)}
+                onOpenScoringModal={() => setIsScoringModalOpen(true)}
+                timelineConfig={timelineConfig}
+                onUpdateTimelineConfig={handleUpdateTimelineConfig}
+                onDeleteApplication={handleDeleteApplication}
+                onClearAllApplications={handleClearAllApplications}
+                onNavigateToAnnouncements={() => setActiveTab('announcements')}
+              />
+            </Suspense>
           ) : (
             <div className="bg-white rounded-[24px] p-8 max-w-md mx-auto text-center border border-black/[0.08] shadow-sm space-y-4 my-8">
               <div className="w-14 h-14 rounded-2xl bg-[#5856D6]/10 text-[#5856D6] flex items-center justify-center mx-auto">
