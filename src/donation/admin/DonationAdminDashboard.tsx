@@ -269,14 +269,23 @@ export const DonationAdminDashboard: React.FC = () => {
       setTaxShown({
         id: row.id,
         referenceCode: row.referenceCode,
-        details: {
-          entityType: row.referenceCode.endsWith('0103') ? 'juristic' : 'individual',
-          taxReceiptName: row.donorDisplayName,
-          taxId: '1-6501-00000-00-0 (ตัวอย่าง)',
-          receiptDeliveryAddress: '99 หมู่ 9 ต.ท่าโพธิ์ อ.เมือง จ.พิษณุโลก 65000 (ตัวอย่าง)',
-          phone: '081-234-5678',
-          deliveryPreference: 'postal',
-        },
+        details: row.taxTrack === 'tax_deduction'
+          ? {
+              entityType: row.referenceCode.endsWith('0103') ? 'juristic' : 'individual',
+              taxReceiptName: row.donorDisplayName,
+              taxId: '1-6501-00000-00-0 (ตัวอย่าง)',
+              receiptDeliveryAddress: '99 หมู่ 9 ต.ท่าโพธิ์ อ.เมือง จ.พิษณุโลก 65000 (ตัวอย่าง)',
+              phone: '081-234-5678',
+              deliveryPreference: 'postal',
+            }
+          : {
+              entityType: '',
+              taxReceiptName: row.donorDisplayName,
+              taxId: '',
+              receiptDeliveryAddress: '99 หมู่ 9 ต.ท่าโพธิ์ อ.เมือง จ.พิษณุโลก 65000 (ตัวอย่าง)',
+              phone: '081-234-5678',
+              deliveryPreference: '',
+            },
       });
       return;
     }
@@ -689,7 +698,7 @@ export const DonationAdminDashboard: React.FC = () => {
               </div>
               {taxShown.details ? (
                 <dl className="mt-3 grid gap-2 rounded-xl bg-white/80 p-3 sm:grid-cols-2">
-                  {Object.entries(taxShown.details).map(([key, value]) => (
+                  {Object.entries(taxShown.details).filter(([, value]) => Boolean(value)).map(([key, value]) => (
                     <div key={key} className="flex flex-col">
                       <dt className="text-[11px] text-[#6C6C70]">{TAX_FIELD_LABELS[key] || key}</dt>
                       <dd className={`font-medium text-[#1C1C1E] ${key === 'taxId' ? 'font-mono tracking-wider' : ''}`}>
